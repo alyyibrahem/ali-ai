@@ -153,6 +153,7 @@ function videoRow(v) {
     acts.appendChild(b);
   };
 
+  mk('افتح', () => openVideo(v), 'small');
   mk(v.has_script ? 'سكريبت ✓' : 'سكريبت', () => doScript(v), 'small');
   mk(v.has_caption ? 'كابشن ✓' : 'كابشن', () => doCaption(v), 'small');
   mk('رندر', () => doRender(v), 'small');
@@ -270,6 +271,107 @@ async function doStage(v, stage) {
   }
 }
 
+
+// ---- video editor ---------------------------------------------------------
+const vd = document.getElementById('video-dialog');
+let editing = null;
+
+function field(label, value, rows = 2) {
+  const wrap = document.createElement('label');
+  wrap.className = 'vfield';
+  const l = document.createElement('span');
+  l.textContent = label;
+  const t = document.createElement('textarea');
+  t.rows = rows;
+  t.value = value || '';
+  t.dir = 'auto';
+  wrap.append(l, t);
+  return { wrap, input: t };
+}
+
+async function openVideo(v) {
+  try {
+    const { video } = await api(`/api/video/get?n=${v.n}`);
+    editing = {
+      n: video.n,
+      title: video.title,
+      script: JSON.parse(JSON.stringify(video.script || { shots: [] })),
+      caption: { ...(video.caption || {}) },
+    };
+    $('vd-title').textContent = `${video.n}. ${video.title}`;
+    const body = $('vd-body');
+    body.innerHTML = '';
+
+    const titleF = field('العنوان', video.title, 1);
+    body.appendChild(titleF.wrap);
+    titleF.input.addEventListener('input', () => (editing.title = titleF.input.value));
+
+    const hookF = field('الهوك', editing.script.hook, 2);
+    body.appendChild(hookF.wrap);
+    hookF.input.addEventListener('input', () => (editing.script.hook = hookF.input.value));
+
+    (editing.script.shots || []).forEach((shot, i) => {
+      const box = document.createElement('div');
+      box.className = 'vshot';
+      const label = document.createElement('div');
+      label.className = 'vshot-n';
+      label.textContent = `مشهد ${i + 1}`;
+      box.appendChild(label);
+      const vo = field('الكلام اللي بيتقال', shot.vo, 2);
+      vo.input.addEventListener('input', () => (shot.vo = vo.input.value));
+      const on = field('النص على الشاشة', shot.text, 1);
+      on.input.addEventListener('input', () => (shot.text = on.input.value));
+      box.append(vo.wrap, on.wrap);
+      body.appendChild(box);
+    });
+
+    const capF = field('الكابشن', editing.caption.caption, 3);
+    body.appendChild(capF.wrap);
+    capF.input.addEventListener('input', () => (editing.caption.caption = capF.input.value));
+
+    const tagsF = field('هاشتاجات (مسافة بينهم)', (editing.caption.hashtags || []).join(' '), 1);
+    body.appendChild(tagsF.wrap);
+    tagsF.input.addEventListener('input', () => {
+      editing.caption.hashtags = tagsF.input.value.split(/\s+/).filter(Boolean);
+    });
+
+    vd.showModal();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+document.getElementById('vd-close').addEventListener('click', () => vd.close());
+
+document.getElementById('vd-save').addEventListener('click', async () => {
+  if (!editing) return;
+  try {
+    await api('/api/video/save', {
+      method: 'POST',
+      body: JSON.stringify({ n: editing.n, title: editing.title, script: editing.script, caption: editing.caption }),
+    });
+    vd.close();
+    toast('اتحفظ');
+    await load();
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+document.getElementById('vd-render').addEventListener('click', async () => {
+  if (!editing) return;
+  await doRender({ n: editing.n });
+  vd.close();
+});
+
+document.getElementById('vd-copy').addEventListener('click', () => {
+  if (!editing) return;
+  const text = [editing.script.hook, ...(editing.script.shots || []).map((s) => s.vo)]
+    .filter(Boolean)
+    .join('\n');
+  navigator.clipboard.writeText(text).then(() => toast('اتنسخ')).catch(() => toast('مش قادر أنسخ', true));
+});
+
 $('next-btn').addEventListener('click', doNext);
 $('probe-btn').addEventListener('click', async () => {
   toast('بفحص الموديلات…');
@@ -284,4 +386,7 @@ document.querySelectorAll('.stage').forEach((b) => {
 });
 
 window.addEventListener('ali:show-dash', () => load());
-load();
+load().then(() => {
+  const m = location.hash.match(/^#v(\d+)$/);
+  if (m) openVideo({ n: Number(m[1]) });
+});

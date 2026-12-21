@@ -41,9 +41,11 @@ export async function run(task, env, opts, fetchImpl = fetch) {
 
   const attempts = [];
   const deadline = Date.now() + (opts.budget ?? cfg.budget ?? 45000);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
   for (const provider of chain) {
     if (Date.now() > deadline - 4000) break;
-    const models = (await modelChain(env, provider, fetchImpl)).slice(0, 3);
+    const models = (await modelChain(env, provider, fetchImpl)).slice(0, 5);
     for (const model of models) {
       const left = deadline - Date.now();
       if (left < 4000) break;
@@ -69,6 +71,30 @@ export async function run(task, env, opts, fetchImpl = fetch) {
         if (err.status === 429 || err.status === 402) {
           cooldown.set(provider, Date.now() + COOLDOWN_MS);
           break; // quota, not a model problem: move to the next provider
+        }
+        // A 503 is a demand spike that often clears in a second: try the same
+        // model once more before moving on.
+        if (err.status === 503 && Date.now() < deadline - 6000) {
+          await sleep(1400);
+          try {
+            const res = await callProvider(
+              env,
+              provider,
+              {
+                model,
+                messages: opts.messages,
+                system: opts.system,
+                json: opts.json,
+                maxTokens: opts.maxTokens ?? cfg.maxTokens,
+                temperature: opts.temperature ?? cfg.temperature,
+                timeout: Math.min(opts.timeout ?? cfg.timeout, deadline - Date.now()),
+              },
+              fetchImpl,
+            );
+            return { ...res, task, attempts };
+          } catch (err2) {
+            attempts.push({ provider, model, error: 'retry: ' + String(err2.message || err2).slice(0, 120) });
+          }
         }
         if (!err.retryable) break;
       }

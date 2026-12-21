@@ -177,6 +177,19 @@ async function handleVideoAction(env, request, action) {
     return json(env, { video: saved, caption, provider: caption.provider, model: caption.model });
   }
 
+  if (action === 'save') {
+    const patch = {};
+    if (typeof body.title === 'string' && body.title.trim()) patch.title = body.title.trim().slice(0, 120);
+    if (body.script && Array.isArray(body.script.shots)) {
+      patch.script = body.script;
+      patch.shotlist = toShotlist(body.script);
+      if (video.stage === 'idea') patch.stage = 'script';
+    }
+    if (body.caption && typeof body.caption === 'object') patch.caption = body.caption;
+    const saved = await saveVideo(env, uid, { n, ...patch });
+    return json(env, { video: saved });
+  }
+
   if (action === 'stage') {
     const stage = String(body.stage || '');
     if (!STAGES.includes(stage)) return json(env, { error: 'مرحلة مش معروفة.' }, 400);
@@ -247,6 +260,12 @@ export default {
           return json(env, { page });
         }
         if (path === '/api/video/next' && request.method === 'POST') return handleNext(env, request);
+        if (path === '/api/video/get') {
+          const uid = uidFrom(request, {});
+          const video = await getVideo(env, uid, Number(url.searchParams.get('n')));
+          if (!video) return json(env, { error: 'مش موجود' }, 404);
+          return json(env, { video });
+        }
         if (path.startsWith('/api/video/') && request.method === 'POST') {
           const parts = path.split('/').filter(Boolean); // api video <action>
           return handleVideoAction(env, request, parts[2]);
