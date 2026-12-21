@@ -45,13 +45,13 @@ jobs:
         run: |
           safe=$(printf '%s' "$TITLE" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-40)
           [ -z "$safe" ] && safe=reel
-          ./render/bin/reel render out/shotlist.json -o "out/${safe}.mp4" --preset veryfast
-          ./render/bin/reel probe "out/${safe}.mp4"
+          bash render/bin/reel render out/shotlist.json -o "out/${safe}.mp4" --preset veryfast
+          bash render/bin/reel probe "out/${safe}.mp4"
 
       - name: Grab review frames
         run: |
           mp4=$(ls out/*.mp4 | head -1)
-          ./render/bin/reel frames "$mp4" --at 1.0,4.0 --out out/frames || true
+          bash render/bin/reel frames "$mp4" --at 1.0,4.0 --out out/frames || true
 
       - name: Save the caption
         if: ${{ inputs.caption != '' }}
