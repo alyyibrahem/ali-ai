@@ -474,3 +474,18 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
   position: sticky; bottom: 0; background: var(--bg-soft);
 }
 .vd-foot .primary { width: auto; flex: 1; padding: 9px; }
+
+/* dashboard: app control panel */
+.tag { font-size: 10.5px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-dim); }
+.tag.ok { color: #7ed49a; border-color: #2f5f3f; }
+.tag.warn { color: #e0b26a; border-color: #5e4a22; }
+.tag.off { color: #6d6862; }
+.s-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; direction: rtl; }
+.newrow { display: flex; gap: 8px; margin-bottom: 12px; }
+.newrow input {
+  flex: 1; min-width: 0; background: #0e0e10; color: var(--ink); border: 1px solid var(--line);
+  border-radius: 10px; padding: 9px 12px; font: inherit; font-size: 14px; outline: none;
+}
+.newrow input:focus { border-color: var(--gold-soft); }
+.newrow .primary { width: auto; flex: 0 0 74px; padding: 9px; }
+.projects-card { margin-top: 2px; }

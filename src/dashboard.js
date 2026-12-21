@@ -1,12 +1,12 @@
-// Dashboard state. Everything here comes from what the app actually holds:
-// the video records, the bank, a live model probe, and the GitHub runs when a
-// runner is connected. Nothing is a placeholder number.
+// Dashboard state: the app's own control panel. Everything comes from what this
+// app actually holds — keys, a live model probe, chat sessions, projects he
+// created, renders. A fresh install shows zeros; nothing is pre-filled.
 
-import BANK from './bank.js';
-import { getVideos, getPage, getProbe, setProbe, getRenders, STAGES } from './store.js';
-import { configured, callProvider, resolveModel, modelChain } from './providers.js';
+import { getProjects, getSessionIndex, getProbe, setProbe, getRenders, STAGES } from './store.js';
+import { configured, callProvider, modelChain } from './providers.js';
 
 const PROBE_TTL_MS = 5 * 60 * 1000;
+const PROVIDERS = ['gemini', 'groq', 'openrouter'];
 
 // One tiny request per provider: does it answer right now, and how fast.
 // Cached for five minutes so opening the dashboard does not burn free quota.
@@ -15,8 +15,9 @@ async function probeModels(env, uid, force = false) {
   if (!force && cached && Date.now() - cached.at < PROBE_TTL_MS) return cached;
 
   const out = { at: Date.now(), providers: {} };
-  for (const provider of ['gemini', 'groq', 'openrouter']) {
-    if (!configured(env).includes(provider)) {
+  const have = configured(env);
+  for (const provider of PROVIDERS) {
+    if (!have.includes(provider)) {
       out.providers[provider] = { configured: false, live: false, model: null, ms: null };
       continue;
     }
@@ -53,79 +54,62 @@ async function probeModels(env, uid, force = false) {
 }
 
 export async function buildDashboard(env, uid, opts = {}) {
-  const [page, videos, renders] = await Promise.all([getPage(env, uid), getVideos(env, uid), getRenders(env, uid)]);
+  const [projects, sessions, renders] = await Promise.all([
+    getProjects(env, uid),
+    getSessionIndex(env, uid),
+    getRenders(env, uid),
+  ]);
   const probe = await probeModels(env, uid, opts.force_probe);
 
-  const list = Object.values(videos).sort((a, b) => a.n - b.n);
+  const projectList = Object.values(projects).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const counts = Object.fromEntries(STAGES.map((s) => [s, 0]));
-  for (const v of list) if (counts[v.stage] != null) counts[v.stage] += 1;
+  for (const p of projectList) if (counts[p.stage] != null) counts[p.stage] += 1;
 
-  const startedNums = new Set(list.map((v) => v.n));
-  const next = BANK.find((t) => !startedNums.has(t.n)) || null;
-  const posted = list.filter((v) => v.stage === 'posted');
-
-  const lastPost = posted.map((v) => v.posted_at || v.updated).filter(Boolean).sort().pop() || null;
-  const streak = (() => {
-    if (!posted.length) return 0;
-    const days = new Set(
-      posted.map((v) => new Date(v.posted_at || v.updated).toISOString().slice(0, 10)),
-    );
-    let n = 0;
-    const d = new Date();
-    for (;;) {
-      const key = d.toISOString().slice(0, 10);
-      if (days.has(key)) {
-        n += 1;
-        d.setDate(d.getDate() - 1);
-      } else if (n === 0) {
-        d.setDate(d.getDate() - 1);
-        if (days.size === 0) break;
-        const prev = d.toISOString().slice(0, 10);
-        if (!days.has(prev)) break;
-      } else break;
-    }
-    return n;
-  })();
-
-  const active = renders.filter((r) => r.status === 'queued' || r.status === 'running');
-  const failed = renders.filter((r) => r.status === 'failed');
+  const sessionList = Object.values(sessions).sort((a, b) => (b.last_at || 0) - (a.last_at || 0));
 
   return {
     user: uid,
-    page: {
-      handle: page.handle,
-      name: page.name,
-      posted: posted.length,
-      last_post_at: lastPost,
-      streak_days: streak,
-    },
-    bank: {
-      total: BANK.length,
-      started: list.length,
-      remaining: BANK.length - list.length,
-      next,
-      topics: BANK,
-    },
-    pipeline: counts,
-    videos: list.map((v) => ({
-      n: v.n,
-      title: v.title,
-      stage: v.stage,
-      updated: v.updated,
-      has_script: Boolean(v.script),
-      has_caption: Boolean(v.caption),
-      render: v.render || null,
-    })),
-    models: Object.entries(probe.providers).map(([provider, p]) => ({ provider, ...p })),
+    models: PROVIDERS.map((provider) => {
+      const p = probe.providers[provider] || {};
+      return {
+        provider,
+        configured: Boolean(p.configured),
+        live: Boolean(p.live),
+        model: p.model || null,
+        ms: p.ms ?? null,
+        error: p.error || null,
+      };
+    }),
     probe_at: probe.at,
+    sessions: {
+      count: sessionList.length,
+      recent: sessionList.slice(0, 6).map((s) => ({
+        id: s.id,
+        preview: s.preview || '',
+        last_at: s.last_at,
+        turns: s.turns || 0,
+      })),
+    },
+    projects: {
+      count: projectList.length,
+      pipeline: counts,
+      items: projectList.slice(0, 40).map((p) => ({
+        id: p.id,
+        title: p.title,
+        stage: p.stage || 'idea',
+        created: p.created,
+        updated: p.updated,
+        has_script: Boolean(p.script),
+        has_caption: Boolean(p.caption),
+        render: p.render || null,
+      })),
+    },
     renders: {
       connected: Boolean(env.GITHUB_TOKEN && env.GITHUB_REPO),
       repo: env.GITHUB_REPO || null,
-      running: active,
-      failed,
+      running: renders.filter((r) => r.status === 'queued' || r.status === 'running'),
+      failed: renders.filter((r) => r.status === 'failed'),
       recent: renders.slice(0, 8),
     },
   };
 }
-
-export { resolveModel };

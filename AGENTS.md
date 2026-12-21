@@ -17,12 +17,14 @@ npm run dev
 | المسار | الشغل |
 | --- | --- |
 | `POST /api/chat` | `{message, threadId?}` → رد + `provider` + `model` |
-| `GET /api/dashboard` | حالة كاملة: الصفحة، البنك، المراحل، الموديلات، الرندرات |
-| `POST /api/video/next` | ياخد أول موضوع مش مبدوء من الـ٣٠ |
-| `POST /api/video/script` | `{n}` → سكريبت + shot list جاهز للرندر |
-| `POST /api/video/caption` | `{n}` → كابشن + هاشتاجات |
-| `POST /api/video/stage` | `{n, stage}` — `idea` / `script` / `rendered` / `posted` |
-| `POST /api/video/render` | `{n}` → يبعت الـshot list لـGitHub Actions |
+| `GET /api/dashboard` | حالة كاملة: الموديلات والمفاتيح، الجلسات، المشاريع، الرندرات |
+| `POST /api/project/new` | `{title}` → مشروع جديد (التطبيق بيبدأ فاضي، مفيش محتوى جاهز) |
+| `POST /api/project/script` | `{id}` → سكريبت + shot list جاهز للرندر |
+| `POST /api/project/caption` | `{id}` → كابشن + هاشتاجات |
+| `POST /api/project/save` | `{id, title?, script?, caption?}` — تعديل أي حاجة |
+| `POST /api/project/stage` | `{id, stage}` — `idea` / `script` / `rendered` / `posted` |
+| `POST /api/project/render` | `{id}` → يبعت الـshot list لـGitHub Actions |
+| `GET /api/project/get?id=` | مشروع واحد بكل تفاصيله |
 | `GET /api/health` | الموديلات المتاحة والموديل اللي هيستخدمه |
 
 أوامر الشات: `/script موضوع`، `/caption موضوع`، `/ideas 5`، `/remember حاجة`، `/facts`، `/forget 1`، `/new`.

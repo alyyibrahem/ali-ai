@@ -1,6 +1,6 @@
-// Cloudflare Worker entry. Serves the JSON API behind the app; the static UI is
-// either uploaded to Cloudflare Pages (which calls this Worker by URL) or served
-// straight from this Worker's ASSETS binding when both are deployed together.
+// Cloudflare Worker entry. The JSON API behind the app; the static UI is either
+// uploaded to Cloudflare Pages (calling this Worker by URL) or served straight
+// from this Worker's ASSETS binding when both are deployed together.
 // Runs the same way under `wrangler dev` and under dev/server.mjs.
 
 import { run, status as routerStatus } from './router.js';
@@ -10,18 +10,17 @@ import { makeScript, makeCaption, makeIdeas, toShotlist } from './tools.js';
 import { memoryFor, newThreadId, messagesFor } from './memory.js';
 import {
   uidFrom,
-  getVideos,
-  saveVideo,
-  getVideo,
-  getPage,
-  setPage,
+  getProjects,
+  getProject,
+  saveProject,
+  deleteProject,
+  newProjectId,
+  touchSession,
   STAGES,
   addRender,
-  updateRender,
 } from './store.js';
 import { buildDashboard } from './dashboard.js';
 import { triggerRender, recentRuns, renderConnected } from './render.js';
-import BANK from './bank.js';
 
 function corsHeaders(env) {
   return {
@@ -92,6 +91,7 @@ async function handleChat(env, request) {
       const shotlist = toShotlist(script);
       await mem.appendTurn(threadId, 'user', message);
       await mem.appendTurn(threadId, 'assistant', `سكريبت: ${script.title}`);
+      await touchSession(env, uid, threadId, message, 2);
       return json(env, {
         threadId,
         kind: 'script',
@@ -119,8 +119,9 @@ async function handleChat(env, request) {
   const thread = await mem.getThread(threadId);
   const messages = [...messagesFor(thread), { role: 'user', content: message }];
   const res = await run('chat', env, { system: systemWithContext(CHAT, facts), messages });
-  await mem.appendTurn(threadId, 'user', message);
+  const saved = await mem.appendTurn(threadId, 'user', message);
   await mem.appendTurn(threadId, 'assistant', res.text);
+  await touchSession(env, uid, threadId, message, (saved.turns || []).length + 1);
   return json(env, {
     threadId,
     reply: res.text,
@@ -131,51 +132,28 @@ async function handleChat(env, request) {
   });
 }
 
-// --- video pipeline --------------------------------------------------------
+// --- projects --------------------------------------------------------------
 
-async function handleNext(env, request) {
+async function handleNewProject(env, request) {
   const body = await readBody(request);
   const uid = uidFrom(request, body);
-  const videos = await getVideos(env, uid);
-  const taken = new Set(Object.values(videos).map((v) => v.n));
-  const topic = BANK.find((t) => !taken.has(t.n));
-  if (!topic) return json(env, { error: 'خلصت الـ٣٠ موضوع كلهم.' }, 409);
-  const video = await saveVideo(env, uid, {
-    n: topic.n,
-    title: topic.title,
-    hook: topic.hook,
+  const title = String(body.title || '').trim().slice(0, 120);
+  if (!title) return json(env, { error: 'اكتب اسم المشروع.' }, 400);
+  const project = await saveProject(env, uid, {
+    id: newProjectId(),
+    title,
     stage: 'idea',
-    taken_at: Date.now(),
+    created: Date.now(),
   });
-  return json(env, { video });
+  return json(env, { project });
 }
 
-async function handleVideoAction(env, request, action) {
+async function handleProjectAction(env, request, action) {
   const body = await readBody(request);
   const uid = uidFrom(request, body);
-  const n = Number(body.n);
-  const video = await getVideo(env, uid, n);
-  if (!video) return json(env, { error: 'الفيديو ده مش موجود في البنك.' }, 404);
-
-  if (action === 'script') {
-    const script = await makeScript(env, body.topic || video.title, { notes: body.notes });
-    const saved = await saveVideo(env, uid, {
-      n,
-      title: video.title,
-      script,
-      shotlist: toShotlist(script),
-      stage: video.stage === 'idea' ? 'script' : video.stage,
-      scripted_at: Date.now(),
-    });
-    return json(env, { video: saved, script, provider: script.provider, model: script.model });
-  }
-
-  if (action === 'caption') {
-    const scriptText = (video.script?.shots || []).map((s) => s.vo).filter(Boolean).join('\n');
-    const caption = await makeCaption(env, video.title, scriptText);
-    const saved = await saveVideo(env, uid, { n, caption, captioned_at: Date.now() });
-    return json(env, { video: saved, caption, provider: caption.provider, model: caption.model });
-  }
+  const id = String(body.id || '');
+  const project = await getProject(env, uid, id);
+  if (!project) return json(env, { error: 'المشروع مش موجود.' }, 404);
 
   if (action === 'save') {
     const patch = {};
@@ -183,37 +161,56 @@ async function handleVideoAction(env, request, action) {
     if (body.script && Array.isArray(body.script.shots)) {
       patch.script = body.script;
       patch.shotlist = toShotlist(body.script);
-      if (video.stage === 'idea') patch.stage = 'script';
+      if (project.stage === 'idea') patch.stage = 'script';
     }
     if (body.caption && typeof body.caption === 'object') patch.caption = body.caption;
-    const saved = await saveVideo(env, uid, { n, ...patch });
-    return json(env, { video: saved });
+    const saved = await saveProject(env, uid, { id, ...patch });
+    return json(env, { project: saved });
+  }
+
+  if (action === 'script') {
+    const script = await makeScript(env, body.topic || project.title, { notes: body.notes });
+    const saved = await saveProject(env, uid, {
+      id,
+      script,
+      shotlist: toShotlist(script),
+      stage: project.stage === 'idea' ? 'script' : project.stage,
+    });
+    return json(env, { project: saved, script, provider: script.provider, model: script.model });
+  }
+
+  if (action === 'caption') {
+    const scriptText = (project.script?.shots || []).map((s) => s.vo).filter(Boolean).join('\n');
+    const caption = await makeCaption(env, project.title, scriptText);
+    const saved = await saveProject(env, uid, { id, caption });
+    return json(env, { project: saved, caption, provider: caption.provider, model: caption.model });
   }
 
   if (action === 'stage') {
     const stage = String(body.stage || '');
     if (!STAGES.includes(stage)) return json(env, { error: 'مرحلة مش معروفة.' }, 400);
-    const saved = await saveVideo(env, uid, {
-      n,
-      stage,
-      ...(stage === 'posted' ? { posted_at: Date.now() } : {}),
-    });
-    return json(env, { video: saved });
+    const saved = await saveProject(env, uid, { id, stage });
+    return json(env, { project: saved });
   }
 
   if (action === 'render') {
-    if (!video.script) return json(env, { error: 'مفيش سكريبت لسه — اعمل السكريبت الأول.' }, 409);
-    const shotlist = video.shotlist || toShotlist(video.script);
+    if (!project.script) return json(env, { error: 'مفيش سكريبت لسه — اعمل السكريبت الأول.' }, 409);
+    const shotlist = project.shotlist || toShotlist(project.script);
     const res = await triggerRender(env, {
-      title: video.title,
+      title: project.title,
       shotlist,
-      caption: video.caption?.caption || '',
+      caption: project.caption?.caption || '',
     });
     if (!res.ok) return json(env, { error: res.message, code: res.code }, res.code === 'not_connected' ? 409 : 502);
-    const render = { id: `r_${Date.now().toString(36)}`, n, status: 'queued', at: Date.now() };
+    const render = { id: `r_${Date.now().toString(36)}`, project: id, title: project.title, status: 'queued', at: Date.now() };
     await addRender(env, uid, render);
-    await saveVideo(env, uid, { n, render });
+    await saveProject(env, uid, { id, render, stage: 'rendered' });
     return json(env, { render });
+  }
+
+  if (action === 'delete') {
+    await deleteProject(env, uid, id);
+    return json(env, { ok: true });
   }
 
   return json(env, { error: 'action مش معروف' }, 400);
@@ -241,34 +238,25 @@ export default {
           }
           out.ok = Object.values(out.providers).some((p) => p.configured);
           out.render_connected = renderConnected(env);
-          out.bank_size = BANK.length;
           return json(env, out);
         }
-        if (path === '/api/bank') return json(env, { topics: BANK });
         if (path === '/api/dashboard') {
           const uid = uidFrom(request, {});
-          const dash = await buildDashboard(env, uid, { force_probe: url.searchParams.get('probe') === '1' });
-          return json(env, dash);
+          return json(env, await buildDashboard(env, uid, { force_probe: url.searchParams.get('probe') === '1' }));
         }
-        if (path === '/api/page' && request.method === 'POST') {
-          const body = await readBody(request);
-          const uid = uidFrom(request, body);
-          const page = await setPage(env, uid, {
-            ...(body.handle ? { handle: String(body.handle).replace(/^@/, '').slice(0, 40) } : {}),
-            ...(body.name ? { name: String(body.name).slice(0, 80) } : {}),
-          });
-          return json(env, { page });
-        }
-        if (path === '/api/video/next' && request.method === 'POST') return handleNext(env, request);
-        if (path === '/api/video/get') {
+        if (path === '/api/project/new' && request.method === 'POST') return handleNewProject(env, request);
+        if (path === '/api/project/get') {
           const uid = uidFrom(request, {});
-          const video = await getVideo(env, uid, Number(url.searchParams.get('n')));
-          if (!video) return json(env, { error: 'مش موجود' }, 404);
-          return json(env, { video });
+          const project = await getProject(env, uid, url.searchParams.get('id') || '');
+          if (!project) return json(env, { error: 'مش موجود' }, 404);
+          return json(env, { project });
         }
-        if (path.startsWith('/api/video/') && request.method === 'POST') {
-          const parts = path.split('/').filter(Boolean); // api video <action>
-          return handleVideoAction(env, request, parts[2]);
+        if (path === '/api/projects') {
+          const uid = uidFrom(request, {});
+          return json(env, { projects: Object.values(await getProjects(env, uid)) });
+        }
+        if (path.startsWith('/api/project/') && request.method === 'POST') {
+          return handleProjectAction(env, request, path.split('/').filter(Boolean)[2]);
         }
         if (path === '/api/renders') {
           const uid = uidFrom(request, {});

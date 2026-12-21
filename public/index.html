@@ -20,60 +20,45 @@
   <!-- ============ dashboard ============ -->
   <main id="view-dash" class="dash">
     <section class="grid">
-      <article class="card pad" id="page-card">
-        <div class="card-head">
-          <h2>الصفحة</h2>
-          <a id="page-link" class="tiny" target="_blank" rel="noopener">فتح</a>
-        </div>
-        <div class="page-name" id="page-name">…</div>
-        <div class="stats">
-          <div><b id="stat-posted">0</b><span>فيديو اتنشر</span></div>
-          <div><b id="stat-streak">0</b><span>يوم ورا يوم</span></div>
-          <div><b id="stat-last">—</b><span>آخر بوست</span></div>
-        </div>
-      </article>
-
-      <article class="card pad" id="bank-card">
-        <div class="card-head">
-          <h2>بنك الـ٣٠</h2>
-          <span class="tiny" id="bank-count">0 / 30</span>
-        </div>
-        <div class="bar"><i id="bank-bar"></i></div>
-        <div class="next" id="next-topic">
-          <div class="next-title" id="next-title">…</div>
-          <div class="next-hook" id="next-hook"></div>
-        </div>
-        <button id="next-btn" class="primary" type="button">خد الموضوع اللي بعده</button>
-      </article>
-
-      <article class="card pad" id="stages-card">
-        <div class="card-head"><h2>فين وصلت</h2></div>
-        <div class="stages">
-          <button class="stage" data-stage="idea" type="button"><b id="st-idea">0</b><span>فكرة</span></button>
-          <button class="stage" data-stage="script" type="button"><b id="st-script">0</b><span>سكريبت</span></button>
-          <button class="stage" data-stage="rendered" type="button"><b id="st-rendered">0</b><span>اتعمل</span></button>
-          <button class="stage" data-stage="posted" type="button"><b id="st-posted">0</b><span>اتنشر</span></button>
-        </div>
-      </article>
-
       <article class="card pad" id="models-card">
         <div class="card-head">
-          <h2>الموديلات</h2>
+          <h2>الموديلات والمفاتيح</h2>
           <button id="probe-btn" class="tiny" type="button">افحص دلوقتي</button>
         </div>
         <div id="models-list" class="models"></div>
       </article>
 
+      <article class="card pad" id="sessions-card">
+        <div class="card-head">
+          <h2>الجلسات</h2>
+          <span class="tiny" id="sessions-count">0</span>
+        </div>
+        <div id="sessions-list" class="models"></div>
+      </article>
+
       <article class="card pad" id="renders-card">
-        <div class="card-head"><h2>الرندر</h2></div>
+        <div class="card-head">
+          <h2>الرندر</h2>
+          <span class="tiny" id="renders-state"></span>
+        </div>
         <div id="renders-list" class="models"></div>
       </article>
     </section>
 
-    <section class="card pad videos-card">
+    <section class="card pad projects-card">
       <div class="card-head">
-        <h2>الفيديوهات</h2>
-        <span class="tiny" id="videos-filter"></span>
+        <h2>المشاريع</h2>
+        <span class="tiny" id="projects-count">0</span>
+      </div>
+      <form id="new-project" class="newrow">
+        <input id="new-title" type="text" placeholder="اسم مشروع جديد…" dir="auto" />
+        <button class="primary" type="submit">أضف</button>
+      </form>
+      <div class="stages">
+        <button class="stage" data-stage="idea" type="button"><b id="st-idea">0</b><span>فكرة</span></button>
+        <button class="stage" data-stage="script" type="button"><b id="st-script">0</b><span>سكريبت</span></button>
+        <button class="stage" data-stage="rendered" type="button"><b id="st-rendered">0</b><span>اتعمل</span></button>
+        <button class="stage" data-stage="posted" type="button"><b id="st-posted">0</b><span>اتنشر</span></button>
       </div>
       <div id="videos-list" class="videos"></div>
     </section>

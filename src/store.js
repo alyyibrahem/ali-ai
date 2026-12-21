@@ -1,6 +1,7 @@
-// Persistent records for the app: his video pipeline, page details, probe cache.
+// Persistent records for the app: projects he creates, chat sessions, renders.
 // Namespaced by user id so accounts can be added later without a data migration.
 // KV in production, an in-process Map in dev (see src/memory.js for why).
+// Nothing is pre-filled: a fresh install has no projects and no sessions.
 
 const local = new Map();
 
@@ -34,57 +35,57 @@ export function uidFrom(request, body) {
   return String(raw).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40) || 'ali';
 }
 
-export async function getPage(env, uid) {
-  const s = kv(env);
-  return (
-    (await s.get(`u:${uid}:page`)) || {
-      handle: '3liai_',
-      name: 'Ali Ibrahem | Ai',
-      started: '2026-12-21',
-    }
-  );
+// --- projects --------------------------------------------------------------
+
+export async function getProjects(env, uid) {
+  return (await kv(env).get(`u:${uid}:projects`)) || {};
 }
 
-export async function setPage(env, uid, patch) {
+export async function saveProject(env, uid, project) {
   const s = kv(env);
-  const page = { ...(await getPage(env, uid)), ...patch };
-  await s.put(`u:${uid}:page`, page);
-  return page;
+  const all = await getProjects(env, uid);
+  all[project.id] = { ...(all[project.id] || {}), ...project, updated: Date.now() };
+  await s.put(`u:${uid}:projects`, all);
+  return all[project.id];
 }
 
-export async function getVideos(env, uid) {
-  const s = kv(env);
-  const v = (await s.get(`u:${uid}:videos`)) || {};
-  return v;
+export async function getProject(env, uid, id) {
+  return (await getProjects(env, uid))[id] || null;
 }
 
-export async function saveVideo(env, uid, video) {
+export async function deleteProject(env, uid, id) {
   const s = kv(env);
-  const all = await getVideos(env, uid);
-  all[video.n] = { ...(all[video.n] || {}), ...video, updated: Date.now() };
-  await s.put(`u:${uid}:videos`, all);
-  return all[video.n];
+  const all = await getProjects(env, uid);
+  delete all[id];
+  await s.put(`u:${uid}:projects`, all);
+  return all;
 }
 
-export async function getVideo(env, uid, n) {
-  const all = await getVideos(env, uid);
-  return all[n] || null;
+export function newProjectId() {
+  return 'p_' + Math.random().toString(36).slice(2, 8);
 }
 
-export async function getProbe(env, uid) {
-  const s = kv(env);
-  return (await s.get(`u:${uid}:probe`)) || null;
+// --- chat sessions ---------------------------------------------------------
+
+export async function getSessionIndex(env, uid) {
+  return (await kv(env).get(`u:${uid}:sessions`)) || {};
 }
 
-export async function setProbe(env, uid, probe) {
+export async function touchSession(env, uid, threadId, preview, turns) {
   const s = kv(env);
-  await s.put(`u:${uid}:probe`, probe);
-  return probe;
+  const idx = await getSessionIndex(env, uid);
+  const prev = idx[threadId] || { id: threadId, created: Date.now() };
+  idx[threadId] = { ...prev, last_at: Date.now(), preview: String(preview || '').slice(0, 120), turns };
+  const kept = Object.values(idx)
+    .sort((a, b) => (b.last_at || 0) - (a.last_at || 0))
+    .slice(0, 60);
+  await s.put(`u:${uid}:sessions`, Object.fromEntries(kept.map((x) => [x.id, x])));
 }
+
+// --- renders ---------------------------------------------------------------
 
 export async function getRenders(env, uid) {
-  const s = kv(env);
-  return (await s.get(`u:${uid}:renders`)) || [];
+  return (await kv(env).get(`u:${uid}:renders`)) || [];
 }
 
 export async function addRender(env, uid, render) {
@@ -102,4 +103,15 @@ export async function updateRender(env, uid, id, patch) {
   if (i >= 0) list[i] = { ...list[i], ...patch };
   await s.put(`u:${uid}:renders`, list);
   return list;
+}
+
+// --- probe cache -----------------------------------------------------------
+
+export async function getProbe(env, uid) {
+  return (await kv(env).get(`u:${uid}:probe`)) || null;
+}
+
+export async function setProbe(env, uid, probe) {
+  await kv(env).put(`u:${uid}:probe`, probe);
+  return probe;
 }
