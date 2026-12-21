@@ -65,15 +65,24 @@
     <button id="pick-image-btn" type="button" role="menuitem">صورة</button>
     <button id="pick-file-btn" type="button" role="menuitem">ملف نصي</button>
     <button id="pick-audio-btn" type="button" role="menuitem">ملف صوتي</button>
-    <button id="rec-voice" type="button" role="menuitem">سجّل صوتك</button>
   </div>
   <input id="pick-image" type="file" accept="image/*" hidden />
   <input id="pick-file" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.log,.yml,.yaml,.sql" hidden />
   <input id="pick-audio" type="file" accept="audio/*" hidden />
 
+  <div id="rec-bar" class="rec-bar hidden">
+    <span class="rec-dot" aria-hidden="true"></span>
+    <span id="rec-time" class="rec-time">0:00</span>
+    <button id="rec-cancel" type="button" class="rec-cancel">إلغاء</button>
+    <button id="rec-stop" type="button" class="rec-stop">إيقاف</button>
+  </div>
+
   <form id="composer" class="composer hidden" autocomplete="off">
     <button id="attach-btn" class="attach-btn" type="button" aria-label="أضف مرفق" title="أضف مرفق" aria-expanded="false">+</button>
-    <textarea id="input" rows="1" placeholder="اكتب هنا… (Enter يبعت، Shift+Enter سطر جديد)" dir="auto"></textarea>
+    <textarea id="input" rows="1" placeholder="اكتب هنا…" dir="auto"></textarea>
+    <button id="mic-btn" class="mic-btn" type="button" aria-label="سجّل صوت" title="سجّل صوت">
+      <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm7 9a7 7 0 0 1-6 6.92V21h-2v-2.08A7 7 0 0 1 5 12h2a5 5 0 0 0 10 0h2Z" fill="currentColor"/></svg>
+    </button>
     <button id="send" type="submit" aria-label="ابعت">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 11.5 20 4l-7.5 17-2.3-7.2L3 11.5Z" fill="currentColor"/></svg>
     </button>

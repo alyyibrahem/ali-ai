@@ -430,11 +430,13 @@ const chipsBox = document.getElementById('attach-chips');
 const imgPick = document.getElementById('pick-image');
 const filePick = document.getElementById('pick-file');
 const audioPick = document.getElementById('pick-audio');
-const recBtn = document.getElementById('rec-voice');
 
 let pending = [];    // uploaded pictures waiting to ride with the next message
 let recorder = null; // live MediaRecorder, while recording
 let chunks = [];
+let recTimer = null;
+let recStart = 0;
+let recSendWhenDone = false; // the mic button sends the words as the message
 
 function atts() {
   return pending.map((p) => p.id);
@@ -512,7 +514,7 @@ async function toText(blob, name) {
   return j.text || '';
 }
 
-async function handleAudio(blob, name) {
+async function handleAudio(blob, name, sendNow) {
   if (!blob || !blob.size) {
     attachToast('التسجيل فاضي.', true);
     return;
@@ -522,6 +524,12 @@ async function handleAudio(blob, name) {
     const text = await toText(blob, name);
     if (!text) {
       attachToast('مسمعتش كلام في التسجيل.', true);
+      return;
+    }
+    if (sendNow && !input.value.trim()) {
+      // One tap in, one message out.
+      await send(text);
+      attachToast('الصوت اتبعت.');
       return;
     }
     input.value = (input.value ? input.value.replace(/\s*$/, '') + '\n' : '') + text;
@@ -597,38 +605,79 @@ if (attachBtn) {
     await handleAudio(file, file.name || 'audio');
   });
 
-  recBtn.addEventListener('click', async () => {
-    if (recorder) {
-      recorder.stop();
-      return;
-    }
-    if (!navigator.mediaDevices || !window.MediaRecorder) {
-      attachToast('المتصفح ده مش بيسجل صوت.', true);
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      chunks = [];
-      recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size) chunks.push(e.data);
-      };
-      recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const type = recorder.mimeType || 'audio/webm';
-        const blob = new Blob(chunks, { type });
-        recorder = null;
-        recBtn.textContent = 'سجّل صوتك';
-        recBtn.classList.remove('recording');
-        await handleAudio(blob, 'voice.webm');
-      };
-      recorder.start();
-      closeMenu();
-      recBtn.textContent = 'وقّف التسجيل';
-      recBtn.classList.add('recording');
-      attachToast('بسجل… دوس وقّف لما تخلص.');
-    } catch (err) {
-      attachToast('مفيش إذن ميكروفون.', true);
-    }
+}
+
+// ---- recording: the mic button in the row, and the + menu's voice item ------
+const micBtn = document.getElementById('mic-btn');
+const recBar = document.getElementById('rec-bar');
+const recTime = document.getElementById('rec-time');
+const recStop = document.getElementById('rec-stop');
+const recCancel = document.getElementById('rec-cancel');
+
+function setRecording(on) {
+  micBtn.classList.toggle('recording', on);
+  micBtn.setAttribute('aria-label', on ? 'وقّف التسجيل' : 'سجّل صوت');
+  recBar.classList.toggle('hidden', !on);
+  if (on) {
+    recStart = Date.now();
+    recTime.textContent = '0:00';
+    clearInterval(recTimer);
+    recTimer = setInterval(() => {
+      const secs = Math.floor((Date.now() - recStart) / 1000);
+      recTime.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+    }, 1000);
+  } else {
+    clearInterval(recTimer);
+    recTimer = null;
+  }
+}
+
+async function startRecording(sendWhenDone) {
+  if (recorder) return;
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    attachToast('المتصفح ده مش بيسجل صوت.', true);
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    chunks = [];
+    recSendWhenDone = sendWhenDone;
+    const rec = new MediaRecorder(stream);
+    recorder = rec;
+    rec.ondataavailable = (e) => {
+      if (e.data && e.data.size) chunks.push(e.data);
+    };
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const type = rec.mimeType || 'audio/webm';
+      const blob = new Blob(chunks, { type });
+      recorder = null;
+      setRecording(false);
+      const sendNow = recSendWhenDone;
+      recSendWhenDone = false;
+      await handleAudio(blob, 'voice.webm', sendNow);
+    };
+    rec.start();
+    setRecording(true);
+  } catch (err) {
+    attachToast('مفيش إذن ميكروفون.', true);
+  }
+}
+
+function stopRecording(discard) {
+  if (!recorder) return;
+  if (discard) {
+    recSendWhenDone = false;
+    chunks = [];
+  }
+  recorder.stop();
+}
+
+if (micBtn) {
+  micBtn.addEventListener('click', async () => {
+    if (recorder) stopRecording(false);
+    else await startRecording(true);
   });
+  recStop.addEventListener('click', () => stopRecording(false));
+  recCancel.addEventListener('click', () => stopRecording(true));
 }

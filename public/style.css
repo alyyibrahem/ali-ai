@@ -270,11 +270,11 @@ button { font-family: inherit; cursor: pointer; }
   position: fixed;
   inset-inline: 0;
   bottom: 0;
-  padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
   box-sizing: border-box;
   background: linear-gradient(to top, var(--bg) 65%, rgba(10,10,11,0));
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: flex-end;
   justify-content: center;
 }
@@ -289,12 +289,16 @@ button { font-family: inherit; cursor: pointer; }
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 13px 15px;
+  padding: 11px 14px;
   font: inherit;
-  line-height: 1.6;
-  max-height: 180px;
+  font-size: 15px;
+  line-height: 1.45;
+  height: 44px;
+  min-height: 44px;
+  max-height: 160px;
   outline: none;
   transition: border-color .15s;
+  overflow-y: auto;
 }
 
 .composer textarea:focus { border-color: var(--accent-soft); }
@@ -631,4 +635,47 @@ html, body { overflow-x: hidden; }
   object-fit: cover;
   display: block;
   border-radius: 50%;
+}
+
+/* ---- mic in the composer row ---- */
+.mic-btn {
+  flex: 0 0 34px; width: 34px; height: 34px; margin-bottom: 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: #8b948f; border: 0; border-radius: 10px;
+  cursor: pointer; transition: color .15s, background .15s;
+}
+.mic-btn:hover { color: var(--accent); background: #1a1c1f; }
+.mic-btn.recording { color: #ff6b6b; background: #241a1a; }
+
+/* ---- recording bar: dot, timer, cancel, stop ---- */
+.rec-bar {
+  position: fixed; inset-inline: 0; bottom: 62px; z-index: 35;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  margin: 0 auto; width: max-content; max-width: calc(100% - 24px);
+  padding: 7px 12px; border-radius: 999px;
+  background: #1a1416; border: 1px solid #3a2224;
+  color: var(--ink); font-size: 13px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .5);
+}
+.rec-dot {
+  width: 9px; height: 9px; border-radius: 50%; background: #ff5d5d;
+  animation: recpulse 1.1s ease-in-out infinite;
+}
+@keyframes recpulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .35; transform: scale(.75); }
+}
+.rec-time { font-variant-numeric: tabular-nums; color: #ffb3b3; min-width: 34px; }
+.rec-bar button {
+  border: 0; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.rec-cancel { background: transparent; color: #9aa39e; }
+.rec-cancel:hover { color: #fff; }
+.rec-stop { background: var(--accent); color: #07130c; font-weight: 600; }
+
+@media (max-width: 420px) {
+  .composer { gap: 6px; padding-inline: 10px; }
+  .composer textarea { font-size: 14px; padding: 10px 12px; }
+  .attach-btn, .mic-btn { flex-basis: 30px; width: 30px; }
+  .composer button[type="submit"] { flex: 0 0 42px; height: 42px; }
 }
