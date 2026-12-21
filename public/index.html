@@ -12,10 +12,9 @@
 </head>
 <body>
   <header class="top">
-    <div class="brand"><img class="mark" src="/logo-mark.png" alt="" /><span>Onion</span></div>
+    <div class="brand"><img class="mark" src="/logo-mark.png" alt="" /><span id="brand-name">Onion</span></div>
     <nav class="tabs">
-      <button id="tab-dash" class="tab on" type="button">الرئيسية</button>
-      <button id="tab-chat" class="tab" type="button">الشات</button>
+      <a id="tab-chat" class="tab" href="/">الشات</a>
     </nav>
     <span id="model-chip" class="chip" title="الموديل اللي رد">…</span>
     <button id="logout-btn" class="ghost hidden" type="button">خروج</button>
@@ -39,9 +38,8 @@
         </label>
         <div id="auth-error" class="auth-error hidden"></div>
         <button id="auth-submit" class="primary" type="submit">ادخل</button>
+        <button id="auth-toggle" class="auth-signup" type="button">سجّل بالإيميل</button>
       </form>
-
-      <button id="auth-toggle" class="auth-toggle" type="button">معنديش حساب — اعمل واحد</button>
       <p class="auth-note">
         مفيش تأكيد على الإيميل، فالباسورد هو الحاجة الوحيدة اللي بتحمي حسابك — خليه طويل ومتشاركوش.
       </p>
@@ -49,13 +47,18 @@
   </main>
 
   <!-- ============ dashboard ============ -->
-  <main id="view-dash" class="dash">
+  <main id="view-dash" class="dash hidden">
     <section class="greet">
       <h1>Onion</h1>
       <p>أهلاً. كل حاجة هنا من شغلك انت — ابدأ بمشروع من تحت.</p>
     </section>
 
-    <section class="grid">
+    <section class="seg" id="dash-seg">
+      <button class="seg-btn on" data-view="projects" type="button">المشاريع</button>
+      <button class="seg-btn hidden" data-view="users" type="button" id="seg-users">المسجلين</button>
+    </section>
+
+    <section class="grid" id="projects-panel">
       <article class="card pad" id="models-card">
         <div class="card-head">
           <h2>الموديلات والمفاتيح</h2>
@@ -81,11 +84,30 @@
       </article>
     </section>
 
+    <section class="card pad hidden" id="admin-card">
+      <div class="card-head">
+        <h2>المسجلين</h2>
+        <span class="tiny" id="admin-count"></span>
+      </div>
+      <div id="admin-gate">
+        <p class="note" style="margin:0 0 10px">القايمة دي مقفولة. اطلب كود لمرة واحدة وهيتفتح.</p>
+        <button id="admin-request" class="primary" type="button">باسورد التسجيلات</button>
+        <div id="admin-code-out"></div>
+        <form id="admin-form" class="admin-form hidden">
+          <input id="admin-code" type="text" dir="ltr" placeholder="الكود" maxlength="12" autocomplete="one-time-code" />
+          <button id="admin-submit" class="primary" type="submit">افتح</button>
+        </form>
+        <div id="admin-error" class="auth-error"></div>
+      </div>
+      <div id="admin-list" class="models hidden"></div>
+    </section>
+
     <section class="card pad projects-card">
       <div class="card-head">
         <h2>المشاريع</h2>
         <span class="tiny" id="projects-count">0</span>
       </div>
+
       <form id="new-project" class="newrow">
         <input id="new-title" type="text" placeholder="اسم مشروع جديد…" dir="auto" />
         <button class="primary" type="submit">أضف</button>
@@ -114,7 +136,19 @@
     </section>
   </main>
 
+  <div id="attach-chips" class="attach-chips hidden"></div>
+  <div id="attach-menu" class="attach-menu hidden" role="menu">
+    <button id="pick-image-btn" type="button" role="menuitem">صورة</button>
+    <button id="pick-file-btn" type="button" role="menuitem">ملف نصي</button>
+    <button id="pick-audio-btn" type="button" role="menuitem">ملف صوتي</button>
+    <button id="rec-voice" type="button" role="menuitem">سجّل صوتك</button>
+  </div>
+  <input id="pick-image" type="file" accept="image/*" hidden />
+  <input id="pick-file" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.log,.yml,.yaml,.sql" hidden />
+  <input id="pick-audio" type="file" accept="audio/*" hidden />
+
   <form id="composer" class="composer hidden" autocomplete="off">
+    <button id="attach-btn" class="attach-btn" type="button" aria-label="أضف مرفق" title="أضف مرفق" aria-expanded="false">+</button>
     <textarea id="input" rows="1" placeholder="اكتب هنا… (Enter يبعت، Shift+Enter سطر جديد)" dir="auto"></textarea>
     <button id="send" type="submit" aria-label="ابعت">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 11.5 20 4l-7.5 17-2.3-7.2L3 11.5Z" fill="currentColor"/></svg>

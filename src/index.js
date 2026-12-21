@@ -20,6 +20,7 @@ import {
   addRender,
 } from './store.js';
 import { buildDashboard } from './dashboard.js';
+import { saveAttachment, transcribeAudio, imagesFor } from './attach.js';
 import { triggerRender, recentRuns, renderConnected } from './render.js';
 import {
   signup,
@@ -28,9 +29,12 @@ import {
   destroySession,
   userFromRequest,
   publicUser,
+  accountSummary,
   sessionCookie,
   clearCookie,
 } from './auth.js';
+import { kvStore } from './store.js';
+import { createAdminCode, consumeAdminCode, createAdminSession, adminSessionUser, adminCookie } from './admin.js';
 
 function corsHeaders(env) {
   return {
@@ -188,6 +192,7 @@ async function handleChatStream(env, request, uid) {
   const facts = await mem.getFacts();
   const thread = await mem.getThread(threadId);
   const history = turnsOf(thread);
+  const images = await imagesFor(env, uid, body.attachments);
   const clock = timelineBlock(history);
   let system = `${systemWithContext(CHAT, facts)}\n\n${clock}`;
   const messages = [...messagesFor(thread).slice(-8), { role: 'user', content: message }];
@@ -215,7 +220,7 @@ async function handleChatStream(env, request, uid) {
           } catch {}
         }
 
-        const up = await openStream(env, { system, messages, maxTokens: 1200, origin: env.APP_ORIGIN });
+        const up = await openStream(env, { system, messages, images, maxTokens: 1200, origin: env.APP_ORIGIN });
         send({ meta: { provider: up.provider, model: up.model } });
 
         const reader = up.body.getReader();
@@ -404,7 +409,17 @@ export default {
         const uid = user.id;
 
         if (path === '/api/dashboard') {
-          return json(env, await buildDashboard(env, uid, { force_probe: url.searchParams.get('probe') === '1' }));
+          return json(env, await buildDashboard(env, uid, { force_probe: url.searchParams.get('probe') === '1', owner: Boolean(user.owner) }));
+        }
+        if (path === '/api/attach' && request.method === 'POST') {
+          const saved = await saveAttachment(env, uid, request);
+          if (saved.error) return json(env, { error: saved.error, code: saved.code }, 400);
+          return json(env, saved);
+        }
+        if (path === '/api/transcribe' && request.method === 'POST') {
+          const t = await transcribeAudio(env, request);
+          if (t.error) return json(env, { error: t.error, code: t.code }, 400);
+          return json(env, t);
         }
         if (path === '/api/project/new' && request.method === 'POST') return handleNewProject(env, request, uid);
         if (path === '/api/project/get') {
@@ -418,6 +433,54 @@ export default {
         if (path.startsWith('/api/project/') && request.method === 'POST') {
           return handleProjectAction(env, request, path.split('/').filter(Boolean)[2], uid);
         }
+        // ---- registrations list: code-gated, never inside the dashboard ----
+        const listAccounts = async () => {
+          const store = kvStore(env);
+          let ids = (await store.get('users:index')) || [];
+          if (!ids.length && env.MEMORY && typeof env.MEMORY.list === 'function') {
+            // Backfill once for accounts created before the index existed.
+            const listed = await env.MEMORY.list({ prefix: 'user:' });
+            ids = listed.keys.map((k) => String(k.name).replace(/^user:/, ''));
+            if (ids.length) await store.put('users:index', ids);
+          }
+          const rows = [];
+          for (const id of ids) {
+            const u = await store.get(`user:${id}`);
+            if (!u) continue;
+            const sessions = (await store.get(`u:${id}:sessions`)) || {};
+            const list = Object.values(sessions);
+            rows.push(
+              accountSummary(u, {
+                sessions: list.length,
+                messages: list.reduce((a, s) => a + (s.turns || 0), 0),
+                last_activity: list.reduce((a, s) => Math.max(a, s.last_at || 0), 0) || null,
+              }),
+            );
+          }
+          rows.sort((a, b) => (b.created || 0) - (a.created || 0));
+          return rows;
+        };
+
+        if (path === '/api/admin/request' && request.method === 'POST') {
+          if (!user.owner) return json(env, { error: 'مش متاح.' }, 403);
+          const { code, expires } = await createAdminCode(env, user.id);
+          return json(env, { code, expires });
+        }
+
+        if (path === '/api/admin/unlock' && request.method === 'POST') {
+          const body = await readBody(request);
+          const res = await consumeAdminCode(env, body.code);
+          if (res.error) return json(env, { error: res.error, code: res.code }, 401);
+          const token = await createAdminSession(env, res.userId);
+          return json(env, { users: await listAccounts() }, 200, { 'set-cookie': adminCookie(token) });
+        }
+
+        if (path === '/api/admin/users') {
+          const adminUser = await adminSessionUser(env, request);
+          if (!adminUser) return json(env, { error: 'محتاج كود دخول.', code: 'admin_locked' }, 401);
+          return json(env, { users: await listAccounts() });
+        }
+
         if (path === '/api/renders') {
           const runs = await recentRuns(env);
           return json(env, { ...runs, connected: renderConnected(env) });

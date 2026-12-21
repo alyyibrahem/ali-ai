@@ -20,6 +20,20 @@ function el(tag, cls, text) {
   return n;
 }
 
+// Onion's own avatar: the mark from his logo, circular, in place of the "AI" badge.
+function aiBadge() {
+  const box = document.createElement('div');
+  box.className = 'who who-ai';
+  const img = document.createElement('img');
+  img.src = '/avatar-ai.png';
+  img.alt = '';
+  img.width = 30;
+  img.height = 30;
+  img.decoding = 'async';
+  box.appendChild(img);
+  return box;
+}
+
 function scrollDown() {
   chat.scrollTop = chat.scrollHeight;
 }
@@ -74,7 +88,7 @@ function addMessage(role, raw, at) {
 
 function typing() {
   const wrap = el('div', 'msg ai');
-  wrap.appendChild(el('div', 'who', 'AI'));
+  wrap.appendChild(aiBadge());
   const body = el('div', 'body');
   const t = el('span', 'typing');
   t.innerHTML = '<i></i><i></i><i></i>';
@@ -173,15 +187,17 @@ function ideasCard(node, res) {
 async function send(message) {
   if (busy || !message.trim()) return;
   if (message.trim().startsWith('/')) return sendCommand(message);
+  const files = atts();
   busy = true;
   sendBtn.disabled = true;
   addMessage('user', message);
+  if (files.length) clearAttachments();
   input.value = '';
   input.style.height = 'auto';
 
   if (hello && hello.parentNode) hello.remove();
   const wrap = el('div', 'msg ai');
-  wrap.appendChild(el('div', 'who', 'AI'));
+  wrap.appendChild(aiBadge());
   const body = el('div', 'body');
   const textEl = el('div', 'streaming-text');
   const status = el('div', 'note', 'بيفكر…');
@@ -196,7 +212,7 @@ async function send(message) {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ threadId: threadId || undefined, message }),
+      body: JSON.stringify({ threadId: threadId || undefined, message, attachments: files }),
     });
     if (r.status === 401) {
       status.textContent = 'الجلسة خلصت — سجّل دخول تاني.';
@@ -338,30 +354,39 @@ document.querySelectorAll('[data-cmd]').forEach((b) => {
 });
 
 
-// Tabs: dashboard is the home screen, chat is one click away.
+// Routing: chat at /, dashboard at /dashboard. Each has its own link, and a
+// hard refresh lands on the right screen.
 const viewDash = document.getElementById('view-dash');
+const viewChat = document.getElementById('view-chat');
 const tabDash = document.getElementById('tab-dash');
 const tabChat = document.getElementById('tab-chat');
 
-function showTab(which) {
-  const dash = which === 'dash';
+function currentRoute() {
+  const p = location.pathname.replace(/\/+$/, '');
+  if (p === '/dashboard') return 'dash';
+  return 'chat';
+}
+
+function applyRoute() {
+  const dash = currentRoute() === 'dash';
   viewDash.classList.toggle('hidden', !dash);
-  chat.classList.toggle('hidden', dash);
+  viewChat.classList.toggle('hidden', dash);
   composer.classList.toggle('hidden', dash);
-  tabDash.classList.toggle('on', dash);
-  tabChat.classList.toggle('on', !dash);
+  if (tabDash) tabDash.classList.toggle('on', dash);
+  if (tabChat) tabChat.classList.toggle('on', !dash);
+  // The dashboard has its own name; the chat keeps the plain Onion lockup.
+  document.title = dash ? 'Dashboard Onion' : 'Onion';
+  const brand = document.getElementById('brand-name');
+  if (brand) brand.textContent = dash ? 'Dashboard Onion' : 'Onion';
   if (dash) window.dispatchEvent(new Event('ali:show-dash'));
   else input.focus();
 }
 
-const bootQ = new URLSearchParams(location.search).get('q');
-if (location.hash.startsWith('#chat')) {
-  showTab('chat');
-  if (bootQ) send(bootQ);
-}
+window.applyRoute = applyRoute;
+window.addEventListener('popstate', applyRoute);
 
-tabDash.addEventListener('click', () => showTab('dash'));
-tabChat.addEventListener('click', () => showTab('chat'));
+const bootQ = new URLSearchParams(location.search).get('q');
+if (bootQ) send(bootQ);
 
 // Health chip on load
 fetch(API + '/api/health')
@@ -374,20 +399,245 @@ fetch(API + '/api/health')
       document.body.appendChild(bar);
       document.body.classList.add('has-warn');
     }
-  })
-  .catch(() => {});
-
-fetch(API + '/api/health')
-  .then((r) => r.json())
-  .then((h) => {
     const first = Object.entries(h.models || {}).find(([, m]) => m && !String(m).startsWith('error'));
     chip.textContent = first ? first[1] : 'no key';
-    chip.title = Object.entries(h.providers || {})
-      .map(([k, v]) => `${k}: ${v.configured ? 'ok' : 'no key'}`)
-      .join(' · ');
   })
   .catch(() => {
     chip.textContent = 'offline';
   });
 
 input.focus();
+
+
+
+// Small self-contained toast: app.js is its own module and has no dashboard
+// toast to lean on.
+let attachToastTimer = null;
+function attachToast(message, bad) {
+  let box = document.getElementById('attach-toast');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'attach-toast';
+    document.body.appendChild(box);
+  }
+  box.textContent = message;
+  box.className = 'toast show' + (bad ? ' bad' : '');
+  clearTimeout(attachToastTimer);
+  attachToastTimer = setTimeout(() => {
+    box.className = 'toast';
+  }, 3200);
+}
+
+// ---- attach menu: pictures, text files and voice ---------------------------
+// A picture is uploaded and handed to the model; a text file is pasted into the
+// message; a voice note becomes text through Groq Whisper before it is sent, so
+// the person always sees what will be said in their name.
+
+const attachBtn = document.getElementById('attach-btn');
+const attachMenu = document.getElementById('attach-menu');
+const chipsBox = document.getElementById('attach-chips');
+const imgPick = document.getElementById('pick-image');
+const filePick = document.getElementById('pick-file');
+const audioPick = document.getElementById('pick-audio');
+const recBtn = document.getElementById('rec-voice');
+
+let pending = [];    // uploaded pictures waiting to ride with the next message
+let recorder = null; // live MediaRecorder, while recording
+let chunks = [];
+
+function atts() {
+  return pending.map((p) => p.id);
+}
+
+function closeMenu() {
+  if (!attachMenu) return;
+  attachMenu.classList.add('hidden');
+  attachBtn.classList.remove('on');
+  attachBtn.setAttribute('aria-expanded', 'false');
+}
+
+function openMenu() {
+  attachMenu.classList.remove('hidden');
+  attachBtn.classList.add('on');
+  attachBtn.setAttribute('aria-expanded', 'true');
+}
+
+function renderChips() {
+  if (!chipsBox) return;
+  chipsBox.innerHTML = '';
+  if (!pending.length) {
+    chipsBox.classList.add('hidden');
+    return;
+  }
+  chipsBox.classList.remove('hidden');
+  for (const item of pending) {
+    const c = document.createElement('span');
+    c.className = 'chip-attach';
+    const t = document.createElement('span');
+    t.textContent = item.name;
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.textContent = '×';
+    x.setAttribute('aria-label', 'شيل المرفق');
+    x.onclick = () => {
+      pending = pending.filter((p) => p.id !== item.id);
+      renderChips();
+    };
+    c.append(t, x);
+    chipsBox.appendChild(c);
+  }
+}
+
+function clearAttachments() {
+  pending = [];
+  renderChips();
+}
+
+async function uploadImage(file) {
+  const r = await fetch(API + '/api/attach', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'content-type': file.type || 'application/octet-stream',
+      'x-filename': encodeURIComponent(file.name || 'image'),
+    },
+    body: file,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'مش قادر أرفع الصورة');
+  pending.push({ id: j.id, name: j.name, mime: j.mime });
+  renderChips();
+}
+
+async function toText(blob, name) {
+  const r = await fetch(API + '/api/transcribe', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': blob.type || 'audio/webm', 'x-filename': name },
+    body: blob,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'مش قادر أحوّل الصوت لنص');
+  return j.text || '';
+}
+
+async function handleAudio(blob, name) {
+  if (!blob || !blob.size) {
+    attachToast('التسجيل فاضي.', true);
+    return;
+  }
+  attachToast('بحوّل الصوت لنص…');
+  try {
+    const text = await toText(blob, name);
+    if (!text) {
+      attachToast('مسمعتش كلام في التسجيل.', true);
+      return;
+    }
+    input.value = (input.value ? input.value.replace(/\s*$/, '') + '\n' : '') + text;
+    input.dispatchEvent(new Event('input'));
+    input.focus();
+    attachToast('الصوت بقى نص — راجعه وابعته.');
+  } catch (err) {
+    attachToast(err.message, true);
+  }
+}
+
+if (attachBtn) {
+  attachBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (attachMenu.classList.contains('hidden')) openMenu();
+    else closeMenu();
+  });
+  document.addEventListener('click', (e) => {
+    if (attachMenu.contains(e.target) || attachBtn.contains(e.target)) return;
+    closeMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeMenu();
+  });
+
+  document.getElementById('pick-image-btn').addEventListener('click', () => {
+    closeMenu();
+    imgPick.click();
+  });
+  document.getElementById('pick-file-btn').addEventListener('click', () => {
+    closeMenu();
+    filePick.click();
+  });
+  document.getElementById('pick-audio-btn').addEventListener('click', () => {
+    closeMenu();
+    audioPick.click();
+  });
+
+  imgPick.addEventListener('change', async () => {
+    const file = imgPick.files && imgPick.files[0];
+    imgPick.value = '';
+    if (!file) return;
+    attachToast('برفع الصورة…');
+    try {
+      await uploadImage(file);
+      attachToast('الصورة جاهزة — اكتب سؤالك وابعته.');
+    } catch (err) {
+      attachToast(err.message, true);
+    }
+  });
+
+  filePick.addEventListener('change', async () => {
+    const file = filePick.files && filePick.files[0];
+    filePick.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const clipped = text.slice(0, 20000);
+      input.value = (input.value ? input.value.replace(/\s*$/, '') + '\n\n' : '')
+        + '```' + (file.name || 'file') + '\n' + clipped + '\n```';
+      input.dispatchEvent(new Event('input'));
+      input.focus();
+      attachToast(clipped.length < text.length ? 'الملف طويل — خدت أول ٢٠ ألف حرف.' : 'الملف دخل في الرسالة.');
+    } catch (err) {
+      attachToast('مش قادر أقرا الملف.', true);
+    }
+  });
+
+  audioPick.addEventListener('change', async () => {
+    const file = audioPick.files && audioPick.files[0];
+    audioPick.value = '';
+    if (!file) return;
+    await handleAudio(file, file.name || 'audio');
+  });
+
+  recBtn.addEventListener('click', async () => {
+    if (recorder) {
+      recorder.stop();
+      return;
+    }
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+      attachToast('المتصفح ده مش بيسجل صوت.', true);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size) chunks.push(e.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const type = recorder.mimeType || 'audio/webm';
+        const blob = new Blob(chunks, { type });
+        recorder = null;
+        recBtn.textContent = 'سجّل صوتك';
+        recBtn.classList.remove('recording');
+        await handleAudio(blob, 'voice.webm');
+      };
+      recorder.start();
+      closeMenu();
+      recBtn.textContent = 'وقّف التسجيل';
+      recBtn.classList.add('recording');
+      attachToast('بسجل… دوس وقّف لما تخلص.');
+    } catch (err) {
+      attachToast('مفيش إذن ميكروفون.', true);
+    }
+  });
+}

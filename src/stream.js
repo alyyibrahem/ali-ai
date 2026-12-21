@@ -15,6 +15,16 @@ function bodyFor(provider, model, opts) {
       if (last && last.role === role) last.parts.push({ text: m.content });
       else contents.push({ role, parts: [{ text: m.content }] });
     }
+    // Pictures ride along with the last user turn; Gemini reads them directly.
+    if (opts.images && opts.images.length) {
+      let lastUser = null;
+      for (const c of contents) if (c.role === 'user') lastUser = c;
+      if (lastUser) {
+        for (const img of opts.images) {
+          lastUser.parts.push({ inline_data: { mime_type: img.mime, data: img.data } });
+        }
+      }
+    }
     return {
       contents,
       ...(opts.system ? { systemInstruction: { parts: [{ text: opts.system }] } } : {}),
@@ -24,9 +34,17 @@ function bodyFor(provider, model, opts) {
       },
     };
   }
+  const msgs = opts.messages.map((m) => ({ ...m }));
+  if (opts.images && opts.images.length && msgs.length) {
+    // These providers are text-only; say what came with the message instead of
+    // silently dropping it.
+    const names = opts.images.map((i) => i.name).join('، ');
+    const lastMsg = msgs[msgs.length - 1];
+    lastMsg.content = `[مرفق صورة: ${names}]\n${lastMsg.content}`;
+  }
   return {
     model,
-    messages: opts.system ? [{ role: 'system', content: opts.system }, ...opts.messages] : opts.messages,
+    messages: opts.system ? [{ role: 'system', content: opts.system }, ...msgs] : msgs,
     temperature: opts.temperature ?? 0.8,
     max_tokens: opts.maxTokens ?? 1200,
     stream: true,
@@ -91,16 +109,21 @@ export function deltaOf(provider, payload) {
 export async function openStream(env, opts) {
   const have = configured(env);
   const attempts = [];
-  for (const provider of CHAIN) {
+  // Only Gemini reads images, so a message with a picture starts there.
+  const chain = opts.images && opts.images.length ? ['gemini', ...CHAIN.filter((p) => p !== 'gemini')] : CHAIN;
+  for (const provider of chain) {
     if (!have.includes(provider)) continue;
-    const models = (await modelChain(env, provider)).slice(0, 2);
+    // Pictures need a vision model, so allow one more try on that provider.
+    const models = (await modelChain(env, provider)).slice(0, opts.images && opts.images.length ? 3 : 2);
     for (const model of models) {
       const { url, init } = requestFor(provider, model, { ...opts, env });
       try {
         const res = await fetch(url, init);
         if (res.ok && res.body) return { provider, model, body: res.body, attempts };
         attempts.push({ provider, model, status: res.status });
-        if (res.status === 429 || res.status === 402 || res.status === 503) break; // next provider
+        // 429 is usually one model's quota, not the whole provider's, so try the
+        // next model first. 402 and 503 mean this provider can't serve us now.
+        if (res.status === 402 || res.status === 503) break;
       } catch (err) {
         attempts.push({ provider, model, error: String(err.message || err).slice(0, 80) });
       }

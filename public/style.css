@@ -535,3 +535,100 @@ html, body { overflow-x: hidden; }
 .auth-note { margin: 14px 0 0; font-size: 11.5px; line-height: 1.7; color: var(--ink-dim); }
 
 .msg-time { display: block; font-size: 10.5px; color: #5f6a66; margin-top: 4px; direction: ltr; text-align: left; }
+
+.auth-signup {
+  width: 100%; margin-top: 10px; background: transparent;
+  border: 1px solid var(--accent-soft); color: var(--accent);
+  border-radius: 11px; padding: 10px; font: inherit; font-size: 14px; font-weight: 600;
+}
+.auth-signup:hover { background: rgba(8, 248, 112, 0.06); }
+
+/* dashboard sections + accounts */
+.seg { display: flex; gap: 6px; padding: 0 2px; }
+.seg-btn {
+  background: transparent; border: 1px solid var(--line); color: var(--ink-dim);
+  border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px;
+}
+.seg-btn.on { border-color: var(--accent-soft); color: var(--accent); background: rgba(8,248,112,0.06); }
+.user-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px 0; border-top: 1px dashed var(--line);
+}
+.user-row:first-child { border-top: 0; }
+.u-email { direction: ltr; font-size: 13.5px; font-weight: 600; }
+.u-meta { flex: 1 1 100%; font-size: 11.5px; color: var(--ink-dim); }
+
+.admin-entry { margin-bottom: 10px; }
+.admin-entry .code {
+  font-family: ui-monospace, monospace; font-size: 20px; letter-spacing: 3px;
+  color: var(--accent); margin: 8px 0 4px; direction: ltr;
+}
+.admin-link { display: inline-block; margin-top: 6px; text-decoration: none; }
+#view-admin .card { margin-top: 4px; }
+
+.admin-form { display: flex; gap: 8px; margin-top: 10px; }
+.admin-form input {
+  flex: 1; min-width: 0; background: #101215; color: var(--accent);
+  border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px;
+  font: inherit; font-size: 16px; letter-spacing: 2px; direction: ltr; text-align: center;
+}
+.admin-form .primary { width: auto; flex: 0 0 84px; padding: 9px; }
+#admin-card .code { font-family: ui-monospace, monospace; font-size: 20px; letter-spacing: 3px; color: var(--accent); direction: ltr; margin-top: 8px; }
+
+
+/* ---- attach menu: one small + beside the composer ---- */
+.attach-btn {
+  flex: 0 0 34px; width: 34px; height: 34px; margin-bottom: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 19px; line-height: 1; font-weight: 500;
+  background: transparent; color: #8b948f; border: 0; border-radius: 10px;
+  cursor: pointer; transition: color .15s, background .15s;
+}
+.attach-btn:hover, .attach-btn.on { color: var(--accent); background: #1a1c1f; }
+
+.attach-menu {
+  position: fixed; inset-inline-start: 50%; transform: translateX(-50%);
+  bottom: 84px; z-index: 40;
+  display: flex; flex-direction: column; gap: 2px; min-width: 190px;
+  padding: 6px; background: #17191c; border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: 0 18px 40px rgba(0, 0, 0, .55);
+}
+.attach-menu button {
+  text-align: start; padding: 10px 12px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer;
+}
+.attach-menu button:hover { background: #20242a; color: var(--accent); }
+.attach-menu button.recording { color: #ff6b6b; }
+
+.attach-chips {
+  position: fixed; inset-inline: 0; bottom: 76px; z-index: 30;
+  display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+  padding: 0 16px; pointer-events: none;
+}
+.chip-attach {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 8px;
+  max-width: 320px; padding: 6px 10px; border-radius: 999px;
+  background: #1a1c1f; border: 1px solid var(--line);
+  color: var(--ink); font-size: 12px;
+}
+.chip-attach span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-attach button {
+  border: 0; background: transparent; color: #8b948f; font-size: 15px;
+  line-height: 1; cursor: pointer; padding: 0 2px;
+}
+.chip-attach button:hover { color: #ff6b6b; }
+
+/* Onion's avatar beside its replies: the logo mark, circular and small. */
+.msg .who.who-ai {
+  border-radius: 50%;
+  overflow: hidden;
+  background: #0d0e10;
+  padding: 0;
+}
+.msg .who.who-ai img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 50%;
+}

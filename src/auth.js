@@ -50,6 +50,19 @@ export function normaliseEmail(email) {
   return String(email || '').trim().toLowerCase();
 }
 
+// Explicit shape: no hash, no salt, ever.
+export function accountSummary(user, stats) {
+  return {
+    email: user.email,
+    created: user.created,
+    last_sign_in: user.last_sign_in || null,
+    owner: Boolean(user.owner),
+    sessions: stats.sessions,
+    messages: stats.messages,
+    last_activity: stats.last_activity,
+  };
+}
+
 export function publicUser(user) {
   return user ? { id: user.id, email: user.email, owner: Boolean(user.owner) } : null;
 }
@@ -87,8 +100,11 @@ export async function signup(env, email, password) {
     owner,
     created: Date.now(),
   };
+  user.last_sign_in = Date.now();
   await s.put(`user:${id}`, user);
   await s.put(`email:${clean}`, { id });
+  const index = (await s.get('users:index')) || [];
+  if (!index.includes(id)) await s.put('users:index', [...index, id]);
   await s.put('users:count', count + 1);
   return { user };
 }
@@ -102,7 +118,9 @@ export async function login(env, email, password) {
   if (!user) return { error: 'الإيميل أو الباسورد غلط.', code: 'bad_credentials' };
   const hash = await pbkdf2(String(password), fromB64(user.salt));
   if (hash !== user.hash) return { error: 'الإيميل أو الباسورد غلط.', code: 'bad_credentials' };
-  return { user };
+  const updated = { ...user, last_sign_in: Date.now() };
+  await s.put(`user:${user.id}`, updated);
+  return { user: updated };
 }
 
 export async function createSession(env, userId) {

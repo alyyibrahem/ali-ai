@@ -16,8 +16,7 @@ function setMode(next) {
   mode = next;
   $('auth-sub').textContent = mode === 'login' ? 'ادخل بحسابك' : 'اعمل حساب جديد';
   $('auth-submit').textContent = mode === 'login' ? 'ادخل' : 'اعمل الحساب';
-  $('auth-toggle').textContent =
-    mode === 'login' ? 'معنديش حساب — اعمل واحد' : 'عندي حساب — ادخل';
+  $('auth-toggle').textContent = mode === 'login' ? 'سجّل بالإيميل' : 'عندي حساب — ادخل';
   $('auth-pass').setAttribute('autocomplete', mode === 'login' ? 'current-password' : 'new-password');
   $('auth-error').classList.add('hidden');
 }
@@ -41,8 +40,9 @@ export function showAuth() {
 export function showApp(user) {
   window.ONION_USER = user;
   viewAuth.classList.add('hidden');
-  viewDash.classList.remove('hidden');
   logoutBtn.classList.remove('hidden');
+  // The route decides which screen: /dashboard or the chat at /.
+  if (typeof window.applyRoute === 'function') window.applyRoute();
   window.dispatchEvent(new CustomEvent('onion:signed-in', { detail: user }));
 }
 

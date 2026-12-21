@@ -73,6 +73,7 @@ export async function buildDashboard(env, uid, opts = {}) {
 
   return {
     user: uid,
+    owner: Boolean(opts.owner),
     storage: env.MEMORY ? 'kv' : 'memory',
     models: PROVIDERS.map((provider) => {
       const p = probe.providers[provider] || {};

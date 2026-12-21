@@ -15,9 +15,16 @@ export async function onRequest(context) {
   const headers = { 'content-type': request.headers.get('content-type') || 'application/json' };
   const cookie = request.headers.get('cookie');
   if (cookie) headers.cookie = cookie;
+  // Images and voice notes arrive as raw bytes; forward them untouched, plus
+  // the filename the browser sent.
+  const filename = request.headers.get('x-filename');
+  if (filename) headers['x-filename'] = filename;
 
   const init = { method: request.method, headers };
-  if (request.method !== 'GET' && request.method !== 'HEAD') init.body = await request.text();
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    const buf = await request.arrayBuffer();
+    if (buf.byteLength) init.body = buf;
+  }
 
   const res = await fetch(target, init);
   const out = { 'content-type': res.headers.get('content-type') || 'application/json; charset=utf-8' };

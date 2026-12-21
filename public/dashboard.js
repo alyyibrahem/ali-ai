@@ -193,6 +193,9 @@ function projectRow(p) {
 
 function apply(d) {
   dash = d;
+  // The server says whether this account owns the install; don't depend on
+  // window.ONION_USER being set before this module runs.
+  revealAdminCard(d.owner ? { owner: true } : window.ONION_USER);
   renderModels(d.models);
   renderSessions(d.sessions);
   renderRenders(d.renders);
@@ -209,6 +212,99 @@ async function load(opts = {}) {
     $('videos-list').innerHTML = `<div class="empty err">مش قادر أجيب البيانات: ${err.message}</div>`;
   }
 }
+
+
+
+
+// ---- accounts card: one-time code gate ------------------------------------
+const adminCard = document.getElementById('admin-card');
+const adminGate = document.getElementById('admin-gate');
+const adminForm = document.getElementById('admin-form');
+const adminList = document.getElementById('admin-list');
+const adminCodeOut = document.getElementById('admin-code-out');
+const adminError = document.getElementById('admin-error');
+
+function fmtWhen(ts) {
+  if (!ts) return '—';
+  return new Intl.DateTimeFormat('ar-EG', {
+    timeZone: 'Africa/Cairo', day: 'numeric', month: 'short',
+    hour: '2-digit', minute: '2-digit', hour12: true,
+  }).format(new Date(ts));
+}
+
+function renderAccounts(users) {
+  adminList.innerHTML = '';
+  document.getElementById('admin-count').textContent = users.length ? `${users.length} حساب` : '0';
+  if (!users.length) {
+    adminList.innerHTML = '<div class="empty">مفيش حسابات لسه.</div>';
+    return;
+  }
+  for (const u of users) {
+    const row = document.createElement('div');
+    row.className = 'user-row';
+    const email = document.createElement('div');
+    email.className = 'u-email';
+    email.textContent = u.email;
+    const meta = document.createElement('div');
+    meta.className = 'u-meta';
+    meta.textContent = `سجّل ${fmtWhen(u.created)} · آخر دخول ${fmtWhen(u.last_sign_in)} · ${u.sessions} جلسة · ${u.messages} رسالة · آخر نشاط ${fmtWhen(u.last_activity)}`;
+    row.append(email, meta);
+    if (u.owner) {
+      const badge = document.createElement('span');
+      badge.className = 'tag ok';
+      badge.textContent = 'صاحب النسخة';
+      row.appendChild(badge);
+    }
+    adminList.appendChild(row);
+  }
+}
+
+async function requestCode() {
+  const btn = document.getElementById('admin-request');
+  btn.disabled = true;
+  adminError.textContent = '';
+  try {
+    const data = await api('/api/admin/request', { method: 'POST', body: '{}' });
+    const mins = Math.max(1, Math.round((data.expires - Date.now()) / 60000));
+    adminCodeOut.innerHTML = '';
+    const codeEl = document.createElement('div');
+    codeEl.className = 'code';
+    codeEl.textContent = data.code;
+    const hint = document.createElement('div');
+    hint.className = 'note';
+    hint.textContent = `مرة واحدة بس، وبينتهي بعد ${mins} دقايق.`;
+    adminCodeOut.append(codeEl, hint);
+    adminForm.classList.remove('hidden');
+    document.getElementById('admin-code').focus();
+  } catch (err) {
+    adminError.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+if (adminForm) {
+  adminForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = document.getElementById('admin-code').value.trim();
+    adminError.textContent = '';
+    try {
+      const data = await api('/api/admin/unlock', { method: 'POST', body: JSON.stringify({ code }) });
+      renderAccounts(data.users || []);
+      adminGate.classList.add('hidden');
+      adminList.classList.remove('hidden');
+    } catch (err) {
+      adminError.textContent = err.message;
+    }
+  });
+  document.getElementById('admin-request').addEventListener('click', requestCode);
+}
+
+function revealAdminCard(user) {
+  if (adminCard && user && user.owner) adminCard.classList.remove('hidden');
+}
+window.addEventListener('onion:signed-in', (e) => revealAdminCard(e.detail));
+if (window.ONION_USER) revealAdminCard(window.ONION_USER);
 
 // --- actions ---------------------------------------------------------------
 
