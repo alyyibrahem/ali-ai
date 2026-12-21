@@ -71,7 +71,9 @@ def speak_gemini(text, out_path):
             break
         except urllib.error.HTTPError as error:
             attempt += 1
-            if error.code not in (429, 500, 502, 503, 504) or attempt > 3:
+            # A per-day cap cannot be waited out inside a render job.
+            detail = error.read().decode("utf-8", "replace") if error.code == 429 else ""
+            if "per day" in detail or error.code not in (429, 500, 502, 503, 504) or attempt > 3:
                 raise
             wait = (6, 18, 40)[attempt - 1]
             print("gemini tts %s, retry %d in %ds" % (error.code, attempt, wait))
