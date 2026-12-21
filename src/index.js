@@ -21,6 +21,8 @@ import {
 } from './store.js';
 import { buildDashboard } from './dashboard.js';
 import { saveAttachment, transcribeAudio, imagesFor } from './attach.js';
+import { startVideo, videoStatus, videoFile, listVideos } from './video.js';
+import { startAuto, autoStatus, stepAuto, advanceAll } from './auto.js';
 import { triggerRender, recentRuns, renderConnected } from './render.js';
 import {
   signup,
@@ -57,6 +59,25 @@ async function readBody(request) {
   } catch {
     return {};
   }
+}
+
+// "اعمل فيديو عن ..." or /video ... - a request to render, not to chat about it.
+function videoIntent(message) {
+  const text = String(message || '').trim();
+  const cmd = text.match(/^\/(video|reel)\s*([\s\S]*)$/i);
+  if (cmd) return { topic: (cmd[2] || '').trim() || text };
+  const verb = /(اعمل|اعملي|اعمله|سجّل|سجل|نفّذ|نفذ|طلع|طلّع|رندر|عايز|عاوز|ممكن)/.test(text);
+  const noun = /(فيديو|فيديوهات|ريل|ريلز|reel|video)/i.test(text);
+  if (!verb || !noun) return null;
+  if (/(مبتعملش|مش بتعمل|ليه مش|ازاي)/.test(text)) return null;
+  const topic = text
+    .replace(/\/(video|reel)/gi, ' ')
+    .replace(/(اعمل|اعملي|اعمله|سجّل|سجل|نفّذ|نفذ|طلع|طلّع|رندر|عايز|عاوز|ممكن)/g, ' ')
+    .replace(/(فيديو|فيديوهات|ريلز|ريل|reel|video)/gi, ' ')
+    .replace(/\b(عن|على|لي|ليا|من فضلك|لو سمحت|دلوقتي)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return { topic: topic || text };
 }
 
 function command(message) {
@@ -194,6 +215,42 @@ async function handleChatStream(env, request, uid) {
   const history = turnsOf(thread);
   const images = await imagesFor(env, uid, body.attachments);
   const clock = timelineBlock(history);
+
+  // A video request is work, not a conversation: run it instead of answering
+  // "I can't". The chat gets the job id and polls it for the finished mp4.
+  const videoAsk = videoIntent(message);
+  if (videoAsk) {
+    const encoder0 = new TextEncoder();
+    const stream0 = new ReadableStream({
+      async start(controller) {
+        const send = (obj) => controller.enqueue(encoder0.encode(`data: ${JSON.stringify(obj)}\n\n`));
+        send({ open: true, threadId, at: Date.now() });
+        send({ thinking: true });
+        const job = await startVideo(env, uid, videoAsk.topic);
+        if (!job.ok) {
+          send({ t: `مش قادر أبدأ الفيديو: ${job.message}` });
+          send({ done: true, at: Date.now() });
+          controller.close();
+          return;
+        }
+        send({ t: `تمام، بدأت فيديو «${job.title}».\n\nالتسلسل: سكريبت (${job.shots} مشاهد) → رندر ١٠٨٠×١٩٢٠ على GitHub. الفيديو من غير تعليق صوتي لحد ما يبقى فيه مزوّد صوت متوصل.\n\nهيظهر هنا في الشات أول ما يخلص، ولو حصلت مشكلة هقولك السبب بالظبط.` });
+        send({ video: { id: job.id, title: job.title, status: 'rendering' } });
+        send({ done: true, at: Date.now() });
+        await mem.appendTurn(threadId, 'user', message);
+        await mem.appendTurn(threadId, 'assistant', `فيديو: ${job.title}`);
+        await touchSession(env, uid, threadId, message, history.length + 2);
+        controller.close();
+      },
+    });
+    return new Response(stream0, {
+      headers: {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+        connection: 'keep-alive',
+        ...corsHeaders(env),
+      },
+    });
+  }
   let system = `${systemWithContext(CHAT, facts)}\n\n${clock}`;
   const messages = [...messagesFor(thread).slice(-8), { role: 'user', content: message }];
   const needsThinking =
@@ -355,6 +412,11 @@ async function handleProjectAction(env, request, action, uid) {
 // --- routes ----------------------------------------------------------------
 
 export default {
+  // Cron: keep whole-video jobs moving while nobody is watching the page.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(advanceAll(env).catch(() => {}));
+  },
+
   async fetch(request, env = {}) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -420,6 +482,47 @@ export default {
           const t = await transcribeAudio(env, request);
           if (t.error) return json(env, { error: t.error, code: t.code }, 400);
           return json(env, t);
+        }
+        if (path === '/api/video/start' && request.method === 'POST') {
+          const body = await readBody(request);
+          const started = await startVideo(env, uid, body.topic || body.message || '');
+          if (!started.ok) return json(env, { error: started.message, code: started.code }, 400);
+          return json(env, started);
+        }
+        if (path === '/api/project/auto' && request.method === 'POST') {
+          const body = await readBody(request);
+          const started = await startAuto(env, uid, body.id);
+          if (!started.ok) return json(env, { error: started.message }, 400);
+          return json(env, started);
+        }
+        if (path === '/api/project/auto') {
+          const id = url.searchParams.get('id') || '';
+          // Every poll also pushes the pipeline one step, so it moves even
+          // without the cron tick.
+          await stepAuto(env, uid, id);
+          return json(env, await autoStatus(env, uid, id));
+        }
+        if (path === '/api/video/list') {
+          return json(env, { videos: await listVideos(env, uid) });
+        }
+        if (path === '/api/video/status') {
+          const id = url.searchParams.get('id') || '';
+          const st = await videoStatus(env, uid, id);
+          return json(env, st, st.status === 'failed' ? 200 : 200);
+        }
+        if (path === '/api/video/file') {
+          const id = url.searchParams.get('id') || '';
+          const file = await videoFile(env, uid, id);
+          if (!file) return json(env, { error: 'مفيش ملف بالرقم ده.' }, 404);
+          return new Response(file.bytes, {
+            headers: {
+              'content-type': 'video/mp4',
+              'content-length': String(file.bytes.length),
+              'content-disposition': `inline; filename="${file.name.replace(/[^\w.-]/g, '_')}"`,
+              'cache-control': 'private, max-age=3600',
+              ...corsHeaders(env),
+            },
+          });
         }
         if (path === '/api/project/new' && request.method === 'POST') return handleNewProject(env, request, uid);
         if (path === '/api/project/get') {

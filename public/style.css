@@ -671,3 +671,31 @@ html, body { overflow-x: hidden; }
   .attach-btn, .mic-btn { flex-basis: 30px; width: 30px; }
   .composer button[type="submit"] { flex: 0 0 42px; height: 42px; }
 }
+
+/* ---- rendered video inside a reply ---- */
+.vcard {
+  margin-top: 10px; border: 1px solid var(--line); border-radius: 14px;
+  padding: 10px; background: #14161a; max-width: 320px;
+}
+.vcard-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.vcard-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+.vcard-state { font-size: 11px; color: #8b948f; }
+.vcard-state.bad { color: #ff8a8a; }
+.vcard-bar {
+  margin-top: 8px; height: 4px; border-radius: 999px; overflow: hidden; background: #23262b;
+}
+.vcard-fill {
+  display: block; height: 100%; width: 40%; border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: vslide 1.4s linear infinite;
+}
+@keyframes vslide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+.vplayer { display: block; width: 100%; margin-top: 10px; border-radius: 10px; background: #000; }
+.vdownload {
+  display: inline-block; margin-top: 8px; font-size: 12px; color: var(--accent);
+  text-decoration: none; border: 1px solid var(--accent-soft); border-radius: 999px; padding: 5px 12px;
+}
+.vcard-error { margin-top: 8px; font-size: 12px; color: #ff9d9d; line-height: 1.5; }

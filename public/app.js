@@ -73,7 +73,7 @@ function clockOf(ts) {
 function addMessage(role, raw, at) {
   if (hello && hello.parentNode) hello.remove();
   const wrap = el('div', `msg ${role === 'user' ? 'user' : 'ai'}`);
-  wrap.appendChild(el('div', 'who', role === 'user' ? 'انت' : 'AI'));
+  wrap.appendChild(role === 'user' ? el('div', 'who', 'انت') : aiBadge());
   const body = el('div', 'body');
   if (role === 'user') body.textContent = raw;
   else renderInto(body, raw);
@@ -243,6 +243,10 @@ async function send(message) {
           acc += evt.t;
           textEl.textContent = acc;
           scrollDown();
+        }
+        if (evt.video && evt.video.id) {
+          shownVideos.add(evt.video.id);
+          videoCard(body, evt.video);
         }
         if (evt.done) {
           if (evt.at) body.appendChild(el('span', 'msg-time', clockOf(evt.at)));
@@ -663,3 +667,100 @@ if (micBtn) {
   recStop.addEventListener('click', () => stopRecording(false));
   recCancel.addEventListener('click', () => stopRecording(true));
 }
+
+
+// ---- video card: a real player, polled until the render lands --------------
+function videoCard(parent, job) {
+  const card = el('div', 'vcard');
+  const head = el('div', 'vcard-head');
+  const title = el('div', 'vcard-title', job.title || 'فيديو');
+  const state = el('div', 'vcard-state', 'بيترندر…');
+  head.append(title, state);
+  card.appendChild(head);
+
+  const bar = el('div', 'vcard-bar');
+  bar.appendChild(el('span', 'vcard-fill'));
+  card.appendChild(bar);
+  parent.appendChild(card);
+
+  const started = Date.now();
+  let stopped = false;
+
+  const poll = async () => {
+    if (stopped) return;
+    let st = null;
+    try {
+      const r = await fetch(`${API}/api/video/status?id=${encodeURIComponent(job.id)}`, { credentials: 'same-origin' });
+      st = await r.json();
+    } catch {
+      st = null;
+    }
+    if (st && st.status === 'ready' && st.url) {
+      stopped = true;
+      state.textContent = 'جاهز';
+      bar.remove();
+      const video = document.createElement('video');
+      video.className = 'vplayer';
+      video.controls = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+      video.src = API + st.url;
+      card.appendChild(video);
+      const dl = document.createElement('a');
+      dl.className = 'vdownload';
+      dl.href = API + st.url;
+      dl.download = `${(job.title || 'onion').replace(/[^\w\u0600-\u06FF-]+/g, '_')}.mp4`;
+      dl.textContent = 'نزّل الفيديو';
+      card.appendChild(dl);
+      scrollDown();
+      return;
+    }
+    if (st && st.status === 'failed') {
+      stopped = true;
+      state.textContent = 'الرندر فشل';
+      state.classList.add('bad');
+      card.appendChild(el('div', 'vcard-error', st.message || 'الرندر فشل من غير سبب واضح.'));
+      return;
+    }
+    if (Date.now() - started > 8 * 60 * 1000) {
+      stopped = true;
+      state.textContent = 'خد وقت طويل';
+      card.appendChild(el('div', 'vcard-error', 'الرندر عدّى ٨ دقايق من غير نتيجة — جرّب تاني.'));
+      return;
+    }
+    if (st && st.status === 'rendering') {
+      const left = Number(st.remaining);
+      if (Number.isFinite(left) && left > 0) {
+        state.textContent = `باقي تقريبًا ${left} ثانية`;
+      } else if (st.over || left === 0) {
+        state.textContent = 'لسه شغال — خد وقت أطول من المتوقع';
+      } else {
+        state.textContent = 'بيترندر…';
+      }
+    }
+    setTimeout(poll, 5000);
+  };
+  setTimeout(poll, 2000);
+}
+
+
+// Renders keep going in KV, so anything started before a page close is still
+// here on the next load: re-open a card for each recent job.
+const shownVideos = new Set();
+async function restoreVideos() {
+  try {
+    const r = await fetch(`${API}/api/video/list`, { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const data = await r.json();
+    for (const v of (data.videos || []).reverse()) {
+      if (shownVideos.has(v.id)) continue;
+      if (v.status !== 'rendering' && v.status !== 'ready') continue;
+      if (Date.now() - (v.at || 0) > 24 * 3600 * 1000) continue;
+      shownVideos.add(v.id);
+      if (hello && hello.parentNode) hello.remove();
+      const node = addMessage('ai', v.status === 'ready' ? `الفيديو «${v.title}» جاهز.` : `لسه بجهّز «${v.title}».`);
+      videoCard(node, { id: v.id, title: v.title });
+    }
+  } catch {}
+}
+window.addEventListener('onion:signed-in', () => setTimeout(restoreVideos, 1500));
