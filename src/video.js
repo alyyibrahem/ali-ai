@@ -65,21 +65,33 @@ export async function startVideo(env, uid, topic) {
     return { ok: false, code: 'script_failed', message: `السكريبت مطلعش: ${String(err.message || err).slice(0, 160)}` };
   }
   const shotlist = toShotlist(script);
+
+  // Remember the newest run before we ask for one, so two jobs started close
+  // together can never grab each other's video.
+  let previousRunId = null;
+  try {
+    const before = await gh(env, '/actions/workflows/render.yml/runs?per_page=1');
+    if (before.ok) {
+      const jb = await before.json();
+      previousRunId = (jb.workflow_runs || [])[0]?.id || null;
+    }
+  } catch {}
+
   const sent = await triggerRender(env, { title: script.title || clean, shotlist, caption: script.caption || '' });
   if (!sent.ok) {
     return { ok: false, code: sent.code || 'render_failed', message: sent.message || 'GitHub رفض طلب الرندر.' };
   }
 
-  // GitHub takes a moment to register the run; the newest one is ours.
+  // GitHub takes a moment to register the run; ours is the first new one.
   let runId = null;
-  for (let i = 0; i < 4 && !runId; i += 1) {
-    const r = await gh(env, '/actions/workflows/render.yml/runs?per_page=1');
+  for (let i = 0; i < 6 && !runId; i += 1) {
+    const r = await gh(env, '/actions/workflows/render.yml/runs?per_page=3');
     if (r.ok) {
       const j = await r.json();
-      const run = (j.workflow_runs || [])[0];
-      if (run && Date.now() - new Date(run.created_at).getTime() < 5 * 60 * 1000) runId = run.id;
+      const fresh = (j.workflow_runs || []).find((run) => run.id !== previousRunId);
+      if (fresh && Date.now() - new Date(fresh.created_at).getTime() < 5 * 60 * 1000) runId = fresh.id;
     }
-    if (!runId) await new Promise((res) => setTimeout(res, 1200));
+    if (!runId) await new Promise((res) => setTimeout(res, 1500));
   }
 
   const id = `v_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

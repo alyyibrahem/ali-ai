@@ -20,7 +20,7 @@ DEFAULT_SIZES = {
     "title": 92,
     "accent": 92,
     "sub": 64,
-    "caption": 52,
+    "caption": 58,
     "label": 44,
 }
 

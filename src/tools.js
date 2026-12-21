@@ -72,7 +72,7 @@ export async function makeIdeas(env, count = 10, around = '') {
 // the silence and lets the VO drive the timing instead.
 export function toShotlist(script, opts = {}) {
   const shots = Array.isArray(script.shots) ? script.shots : [];
-  const styles = ['title', 'sub', 'title', 'accent', 'sub'];
+  const styles = ['title', 'accent', 'title', 'accent', 'title'];
   // Staggered entrances: the title slides in, the rest rise and pop.
   const anims = ['slide', 'rise', 'pop', 'slide', 'rise'];
   const palette = [
