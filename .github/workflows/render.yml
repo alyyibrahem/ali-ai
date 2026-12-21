@@ -18,9 +18,9 @@ on:
         description: 'Caption to save next to the video'
         required: false
       voice:
-        description: 'Voice-over: none (default) or edge'
+        description: 'Voice-over: gemini (default) or none'
         required: false
-        default: 'none'
+        default: 'gemini'
 
 permissions:
   contents: read
@@ -43,14 +43,17 @@ jobs:
           printf '%s' "$SHOTLIST" > out/shotlist.json
           python3 -c "import json;d=json.load(open('out/shotlist.json'));print('shots:',len(d.get('shots',[])))"
 
-      # Voice-over is OFF until the voice is chosen. The job only runs when the
-      # caller asks for it explicitly; until then videos render silent.
-      - name: Voice over (opt-in)
-        if: ${{ inputs.voice == 'edge' }}
+      # Egyptian-Arabic voice-over: Gemini TTS, voice Puck, one line per shot.
+      # If it fails the shot list is untouched and the reel renders silent.
+      - name: Voice over (Gemini TTS)
+        if: ${{ inputs.voice != 'none' }}
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          VOICE_ENGINE: gemini
+          GEMINI_TTS_VOICE: Puck
+          VOICE_LANG: ar-EG
         run: |
-          python3 -m pip install --quiet --disable-pip-version-check edge-tts
-          export PATH="$PATH:$HOME/.local/bin"
-          python3 render/voiceover.py out/shotlist.json out || echo "voice-over skipped, rendering silent"
+          python3 render/voiceover.py out/shotlist.json out || echo "voice-over failed, rendering silent"
 
       - name: Render
         env:
@@ -80,5 +83,6 @@ jobs:
             out/*.mp4
             out/frames/*.jpg
             out/caption.txt
+            out/voice.json
           if-no-files-found: error
           retention-days: 14

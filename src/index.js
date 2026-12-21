@@ -233,7 +233,7 @@ async function handleChatStream(env, request, uid) {
           controller.close();
           return;
         }
-        send({ t: `تمام، بدأت فيديو «${job.title}».\n\nالتسلسل: سكريبت (${job.shots} مشاهد) → رندر ١٠٨٠×١٩٢٠ على GitHub. الفيديو من غير تعليق صوتي لحد ما يبقى فيه مزوّد صوت متوصل.\n\nهيظهر هنا في الشات أول ما يخلص، ولو حصلت مشكلة هقولك السبب بالظبط.` });
+        send({ t: `تمام، بدأت فيديو «${job.title}».\n\nالتسلسل: سكريبت (${job.shots} مشاهد) → تعليق صوتي مصري → رندر ١٠٨٠×١٩٢٠ على GitHub.\n\nهيظهر هنا في الشات أول ما يخلص، ولو حصلت مشكلة هقولك السبب بالظبط.` });
         send({ video: { id: job.id, title: job.title, status: 'rendering' } });
         send({ done: true, at: Date.now() });
         await mem.appendTurn(threadId, 'user', message);
