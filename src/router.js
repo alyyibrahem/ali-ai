@@ -18,6 +18,9 @@ export const TASKS = {
 // does not cost every request a slow failure first.
 const cooldown = new Map(); // provider -> untilMs
 const COOLDOWN_MS = 90 * 1000;
+// An exhausted free quota does not come back in 90 seconds; park it longer so
+// every request does not wait on a provider that is done for the day.
+const QUOTA_COOLDOWN_MS = 20 * 60 * 1000;
 
 export function chainFor(task, env) {
   const cfg = TASKS[task] || TASKS.chat;
@@ -40,12 +43,14 @@ export async function run(task, env, opts, fetchImpl = fetch) {
   }
 
   const attempts = [];
+  const quotaHit = new Set();
   const deadline = Date.now() + (opts.budget ?? cfg.budget ?? 45000);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   for (const provider of chain) {
     if (Date.now() > deadline - 4000) break;
     const models = (await modelChain(env, provider, fetchImpl)).slice(0, 5);
+    let quotaInProvider = 0;
     for (const model of models) {
       const left = deadline - Date.now();
       if (left < 4000) break;
@@ -69,8 +74,12 @@ export async function run(task, env, opts, fetchImpl = fetch) {
       } catch (err) {
         attempts.push({ provider, model, error: String(err.message || err).slice(0, 160) });
         if (err.status === 429 || err.status === 402) {
-          cooldown.set(provider, Date.now() + COOLDOWN_MS);
-          break; // quota, not a model problem: move to the next provider
+          // Free quotas are per model, so try the provider's other models
+          // before parking the whole provider.
+          quotaHit.add(provider);
+          quotaInProvider += 1;
+          if (quotaInProvider >= models.length) cooldown.set(provider, Date.now() + QUOTA_COOLDOWN_MS);
+          continue;
         }
         // A 503 is a demand spike that often clears in a second: try the same
         // model once more before moving on.
@@ -99,6 +108,16 @@ export async function run(task, env, opts, fetchImpl = fetch) {
         if (!err.retryable) break;
       }
     }
+  }
+  // Free tiers run out. Say that in words a person can act on, not raw JSON.
+  const allQuota = attempts.length > 0 && quotaHit.size > 0 && attempts.every((a) => /429|quota|402/.test(a.error));
+  if (allQuota) {
+    const err = new Error(
+      `خلصت الحصة المجانية لموديلات ${[...quotaHit].join(' و ')}. ضيف مفتاح تاني (Groq أو OpenRouter) من الإعدادات، أو استنى لحد ما الحصة ترجع بكرة.`,
+    );
+    err.code = 'quota';
+    err.attempts = attempts;
+    throw err;
   }
   const err = new Error('كل الموديلات فشلت. ' + attempts.map((a) => `${a.provider}: ${a.error}`).join(' | '));
   err.code = 'all_failed';
