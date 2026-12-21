@@ -61,7 +61,9 @@ function renderModels(models) {
     detail.className = 'm-detail';
     if (!m.configured) detail.textContent = 'مفيش مفتاح';
     else if (m.live) detail.textContent = `${m.model} · ${m.ms}ms`;
-    else detail.textContent = `المفتاح موجود ومش بيرد${m.error ? ' · ' + m.error.slice(0, 46) : ''}`;
+    else if (/429|quota/i.test(m.error || '')) detail.textContent = 'خلصت حصته المجانية';
+    else if (/503|high demand/i.test(m.error || '')) detail.textContent = 'مشغول دلوقتي';
+    else detail.textContent = 'المفتاح موجود ومش بيرد';
     const tag = document.createElement('span');
     tag.className = 'tag ' + (!m.configured ? 'off' : m.live ? 'ok' : 'warn');
     tag.textContent = !m.configured ? 'مش متضاف' : m.live ? 'شغال' : 'متعطل';
