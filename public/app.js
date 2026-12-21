@@ -272,7 +272,7 @@ fetch(API + '/api/health')
     if (h.storage === 'memory') {
       const bar = document.createElement('div');
       bar.className = 'storage-warn';
-      bar.textContent = 'الذاكرة مؤقتة على النسخة دي — المشاريع والجلسات ممكن تختفي لما السيرفر يرتاح.';
+      bar.textContent = 'المشاريع مش بتتحفظ على النسخة دي — التخزين الدايم لسه مش متوصل. الشات شغال عادي.';
       document.body.appendChild(bar);
       document.body.classList.add('has-warn');
     }

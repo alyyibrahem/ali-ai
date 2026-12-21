@@ -1,17 +1,25 @@
 {
-  // Cloudflare Workers free tier. Static UI comes from ./public, the API from ./src.
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "ali-ai",
-  "main": "src/index.js",
-  "compatibility_date": "2026-12-01",
-  "assets": {
-    "directory": "./public",
-    "binding": "ASSETS",
-    "not_found_handling": "single-page-application"
-  },
-  // Memory: create once with `npx wrangler kv namespace create MEMORY --binding MEMORY --update-config`
-  // (needs a token with Workers KV Storage: Edit) and uncomment:
-  // "kv_namespaces": [{ "binding": "MEMORY", "id": "<id from the command>" }],
-  // Without it the app still runs; the UI says memory is temporary.
-  "observability": { "enabled": true }
+	// Cloudflare Workers free tier. Static UI comes from ./public, the API from ./src.
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "ali-ai",
+	"main": "src/index.js",
+	"compatibility_date": "2026-12-01",
+	"assets": {
+		"directory": "./public",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application"
+	},
+	// Memory: create once with `npx wrangler kv namespace create MEMORY --binding MEMORY --update-config`
+	// (needs a token with Workers KV Storage: Edit) and uncomment:
+	// "kv_namespaces": [{ "binding": "MEMORY", "id": "<id from the command>" }],
+	// Without it the app still runs; the UI says memory is temporary.
+	"observability": {
+		"enabled": true
+	},
+	"kv_namespaces": [
+		{
+			"binding": "MEMORY",
+			"id": "ddf47c5b89d7420f974079b404f78786"
+		}
+	]
 }
