@@ -202,6 +202,9 @@ async function send(message) {
       meta(node, res);
     } else {
       const node = addMessage('ai', res.reply || '');
+      if (res.fell_back && res.tried && res.tried.length) {
+        node.appendChild(el('div', 'note', `رد عن طريق ${res.provider} — ${res.tried[0]} كان مشغول`));
+      }
       meta(node, res);
     }
   } catch (err) {

@@ -110,8 +110,9 @@ export async function buildDashboard(env, uid, opts = {}) {
       })),
     },
     renders: {
+      // The account name never leaves the server: the UI only needs to know
+      // whether a runner is wired up.
       connected: Boolean(env.GITHUB_TOKEN && env.GITHUB_REPO),
-      repo: env.GITHUB_REPO || null,
       running: renders.filter((r) => r.status === 'queued' || r.status === 'running'),
       failed: renders.filter((r) => r.status === 'failed'),
       recent: renders.slice(0, 8),

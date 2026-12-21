@@ -126,7 +126,9 @@ export async function modelChain(env, provider, fetchImpl = fetch) {
   if (out.length < 2 && ids.length) {
     for (const id of ids) {
       if (out.includes(id) || isDead(provider, id) || isBusy(provider, id)) continue;
-      if (/tts|image|embedding|audio|vision-only|guard/i.test(id)) continue;
+      // Skip anything that is not a text chat model: a TTS or embedding model
+      // in the fallback list produces errors that look like an outage.
+      if (/tts|speech|whisper|orpheus|playai|audio|voice|image|vision|embed|rerank|guard|moderation/i.test(id)) continue;
       if (provider === 'openrouter' && !id.endsWith(':free')) continue;
       out.push(id);
       if (out.length >= 2) break;

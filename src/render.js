@@ -5,6 +5,13 @@
 
 const WORKFLOW = 'render.yml';
 
+// GitHub error bodies echo the repository path, which carries the account name.
+// Nothing the browser sees may include it.
+function scrub(text, repo) {
+  const t = String(text);
+  return repo ? t.split(repo).join('الريبو') : t;
+}
+
 function gh(env, path, init = {}) {
   return fetch(`https://api.github.com/repos/${env.GITHUB_REPO}${path}`, {
     ...init,
@@ -45,7 +52,7 @@ export async function triggerRender(env, { title, shotlist, caption }) {
   });
   if (r.status !== 204) {
     const text = await r.text();
-    return { ok: false, code: 'github_error', status: r.status, message: text.slice(0, 300) };
+    return { ok: false, code: 'github_error', status: r.status, message: scrub(text, env.GITHUB_REPO).slice(0, 300) };
   }
   return { ok: true };
 }
@@ -62,8 +69,8 @@ export async function recentRuns(env, limit = 5) {
       status: w.status,
       conclusion: w.conclusion,
       created_at: w.created_at,
-      html_url: w.html_url,
-      artifacts_url: `${w.html_url}/artifacts`,
+      // Links are omitted on purpose: they contain the account name.
+      outcome: w.conclusion || w.status,
     })),
   };
 }

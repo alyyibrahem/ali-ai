@@ -1,2 +1,2 @@
-window.API_BASE = 'https://ali-ai.alyy-ibrahim11.workers.dev';
+window.API_BASE = '';
 window.ALI_UID = 'ali';

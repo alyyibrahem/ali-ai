@@ -99,7 +99,7 @@ function renderSessions(s) {
 }
 
 function renderRenders(r) {
-  $('renders-state').textContent = r.connected ? r.repo : 'مش متوصل';
+  $('renders-state').textContent = r.connected ? 'متوصل' : 'مش متوصل';
   const box = $('renders-list');
   box.innerHTML = '';
   if (!r.connected) {

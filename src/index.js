@@ -122,6 +122,8 @@ async function handleChat(env, request) {
   const saved = await mem.appendTurn(threadId, 'user', message);
   await mem.appendTurn(threadId, 'assistant', res.text);
   await touchSession(env, uid, threadId, message, (saved.turns || []).length + 1);
+  // Say plainly which model actually answered, and why it was not the first
+  // choice, so a rate-limited provider is visible instead of silent.
   return json(env, {
     threadId,
     reply: res.text,
@@ -129,6 +131,8 @@ async function handleChat(env, request) {
     model: res.model,
     ms: res.ms,
     fell_back: res.attempts.length > 0,
+    tried: res.attempts.map((a) => a.provider),
+    answered_by: `${res.provider} · ${res.model}`,
   });
 }
 
