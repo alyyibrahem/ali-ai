@@ -188,14 +188,6 @@ button { font-family: inherit; cursor: pointer; }
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
 }
 
-.meta {
-  font-size: 11.5px;
-  color: #6b7671;
-  direction: ltr;
-  text-align: left;
-  margin-top: 6px;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-}
 
 .card {
   border: 1px solid var(--line);

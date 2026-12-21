@@ -4,7 +4,6 @@ const chat = document.getElementById('view-chat');
 const hello = document.getElementById('hello');
 const input = document.getElementById('input');
 const sendBtn = document.getElementById('send');
-const chip = document.getElementById('model-chip');
 const composer = document.getElementById('composer');
 
 const API = (window.API_BASE || '') + '';
@@ -99,11 +98,6 @@ function typing() {
   return wrap;
 }
 
-function meta(node, res) {
-  if (!res.provider) return;
-  const m = el('div', 'meta', `${res.provider} · ${res.model || ''}${res.ms ? ' · ' + (res.ms / 1000).toFixed(1) + 's' : ''}`);
-  node.appendChild(m);
-}
 
 function download(name, obj) {
   const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
@@ -244,7 +238,6 @@ async function send(message) {
           threadId = evt.threadId;
           localStorage.setItem(THREAD_KEY, threadId);
         }
-        if (evt.meta) chip.textContent = evt.meta.model;
         if (evt.t) {
           if (status.parentNode) status.remove();
           acc += evt.t;
@@ -253,8 +246,6 @@ async function send(message) {
         }
         if (evt.done) {
           if (evt.at) body.appendChild(el('span', 'msg-time', clockOf(evt.at)));
-          body.appendChild(el('div', 'meta', `${evt.provider} · ${evt.model}${evt.ms ? ' · ' + (evt.ms / 1000).toFixed(1) + 's' : ''}`));
-          if (evt.fell_back) body.appendChild(el('div', 'note', `رد عن طريق ${evt.provider} — الأول كان مشغول`));
         }
         if (evt.error) {
           status.className = 'error';
@@ -301,22 +292,17 @@ async function sendCommand(message) {
       threadId = res.threadId;
       localStorage.setItem(THREAD_KEY, threadId);
     }
-    if (res.provider && res.provider !== 'app') chip.textContent = res.model || res.provider;
     if (res.kind === 'script') {
       const node = addMessage('ai', 'السكريبت جاهز.');
       scriptCard(node, res);
-      meta(node, res);
     } else if (res.kind === 'caption') {
       const node = addMessage('ai', 'الكابشن جاهز.');
       captionCard(node, res);
-      meta(node, res);
     } else if (res.kind === 'ideas') {
       const node = addMessage('ai', 'أهو المواضيع.');
       ideasCard(node, res);
-      meta(node, res);
     } else {
       const node = addMessage('ai', res.reply || '', res.at);
-      meta(node, res);
     }
   } catch (err) {
     t.remove();
@@ -390,12 +376,8 @@ fetch(API + '/api/health')
       document.body.appendChild(bar);
       document.body.classList.add('has-warn');
     }
-    const first = Object.entries(h.models || {}).find(([, m]) => m && !String(m).startsWith('error'));
-    chip.textContent = first ? first[1] : 'no key';
   })
-  .catch(() => {
-    chip.textContent = 'offline';
-  });
+  .catch(() => {});
 
 input.focus();
 
