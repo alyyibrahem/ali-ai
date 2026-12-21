@@ -174,21 +174,28 @@ function projectRow(p) {
 
   const acts = document.createElement('div');
   acts.className = 'vacts';
-  const mk = (label, fn) => {
+  const mk = (label, fn, cls) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'small';
+    b.className = 'small' + (cls ? ' ' + cls : '');
     b.textContent = label;
     b.onclick = fn;
     acts.appendChild(b);
   };
+  mk('اعمل الفيديو كله', () => startWhole(p), 'primary');
   mk('افتح', () => openProject(p));
   mk(p.has_script ? 'سكريبت ✓' : 'سكريبت', () => doScript(p));
   mk(p.has_caption ? 'كابشن ✓' : 'كابشن', () => doCaption(p));
   mk('رندر', () => doRender(p));
 
   row.append(mid, acts);
-  return row;
+  const wrap = document.createElement('div');
+  wrap.className = 'vwrap';
+  const line = document.createElement('div');
+  line.className = 'vline hidden';
+  line.dataset.project = p.id;
+  wrap.append(row, line);
+  return wrap;
 }
 
 function apply(d) {
@@ -200,6 +207,8 @@ function apply(d) {
   renderSessions(d.sessions);
   renderRenders(d.renders);
   renderProjects(d.projects);
+  // Whatever was running keeps its progress line after a reload.
+  setTimeout(resumeRunning, 300);
   const live = (d.models || []).find((m) => m.live);
   const chip = $('model-chip');
   if (chip && live) chip.textContent = live.model;
@@ -510,3 +519,115 @@ function boot() {
 
 window.addEventListener('onion:signed-in', boot);
 if (window.ONION_USER) boot();
+
+
+// ---- "اعمل الفيديو كله": script -> caption -> render, one button -----------
+const autoTimers = new Map();
+
+function lineFor(pid) {
+  return document.querySelector(`.vline[data-project="${pid}"]`);
+}
+
+function paintLine(pid, st) {
+  const line = lineFor(pid);
+  if (!line) return;
+  line.classList.remove('hidden');
+  line.classList.toggle('bad', st.stage === 'failed');
+  if (st.stage === 'done') {
+    line.innerHTML = '';
+    const a = document.createElement('a');
+    a.href = st.videoUrl || '#';
+    a.download = 'onion.mp4';
+    a.className = 'vline-dl';
+    a.textContent = 'الفيديو جاهز — نزّله';
+    line.appendChild(a);
+    return;
+  }
+  if (st.stage === 'failed') {
+    line.textContent = `وقفت: ${st.error || 'خطوة فشلت'} — دوس تاني وهيكمّل من هنا.`;
+    return;
+  }
+  const left = Number(st.remaining);
+  const tail = Number.isFinite(left) && left > 0 ? `باقي تقريبًا ${left} ثانية` : 'لسه شغال';
+  line.textContent = `${st.label || 'شغال'} بعدها باقي الخطوات — ${tail}`;
+}
+
+async function pollAuto(pid) {
+  clearTimeout(autoTimers.get(pid));
+  try {
+    const st = await api(`/api/project/auto?id=${encodeURIComponent(pid)}`);
+    paintLine(pid, st);
+    if (st.stage === 'done' || st.stage === 'failed') {
+      autoTimers.delete(pid);
+      await load();
+      return;
+    }
+  } catch (err) {
+    const line = lineFor(pid);
+    if (line) {
+      line.classList.remove('hidden');
+      line.classList.add('bad');
+      line.textContent = `مش قادر أتابع: ${err.message}`;
+    }
+  }
+  autoTimers.set(pid, setTimeout(() => pollAuto(pid), 4000));
+}
+
+async function startWhole(p) {
+  try {
+    await api('/api/project/auto', { method: 'POST', body: JSON.stringify({ id: p.id }) });
+    const line = lineFor(p.id);
+    if (line) {
+      line.classList.remove('hidden', 'bad');
+      line.textContent = 'بيعمل السكريبت… بعدها الكابشن… بعدها الرندر';
+    }
+    pollAuto(p.id);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+const autoTop = document.getElementById('auto-top');
+if (autoTop) {
+  autoTop.addEventListener('click', async () => {
+    // A title in the box becomes the project; otherwise the newest empty one.
+    const title = document.getElementById('new-title').value.trim();
+    let target = null;
+    if (title) {
+      try {
+        const made = await api('/api/project/new', { method: 'POST', body: JSON.stringify({ title }) });
+        document.getElementById('new-title').value = '';
+        target = made.project || made;
+        await load();
+      } catch (err) {
+        toast(err.message, true);
+        return;
+      }
+    } else {
+      const items = (dash && dash.projects && dash.projects.items) || [];
+      target = items.find((x) => !x.has_script) || items[0];
+    }
+    if (!target) {
+      toast('اكتب اسم مشروع الأول', true);
+      return;
+    }
+    await startWhole({ id: target.id, title: target.title });
+  });
+}
+
+// Anything still running when the page opens keeps its progress line.
+async function resumeRunning() {
+  const items = (dash && dash.projects && dash.projects.items) || [];
+  for (const p of items) {
+    try {
+      const st = await api(`/api/project/auto?id=${encodeURIComponent(p.id)}`);
+      if (st && (st.stage === 'script' || st.stage === 'caption' || st.stage === 'render')) {
+        paintLine(p.id, st);
+        autoTimers.set(p.id, setTimeout(() => pollAuto(p.id), 4000));
+      } else if (st && st.stage === 'done' && st.videoUrl) {
+        paintLine(p.id, st);
+      }
+    } catch {}
+  }
+}
+window.addEventListener('ali:show-dash', () => setTimeout(resumeRunning, 1200));
