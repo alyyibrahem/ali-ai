@@ -9,11 +9,9 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application"
   },
-  // Memory: create once with `npx wrangler kv namespace create MEMORY`
-  // and paste the id here. Without it the app still runs; memory just does not
-  // survive a restart (see src/memory.js).
-  "kv_namespaces": [
-    { "binding": "MEMORY", "id": "PLACEHOLDER_RUN_WRANGLER_KV_NAMESPACE_CREATE" }
-  ],
+  // Memory: create once with `npx wrangler kv namespace create MEMORY --binding MEMORY --update-config`
+  // (needs a token with Workers KV Storage: Edit) and uncomment:
+  // "kv_namespaces": [{ "binding": "MEMORY", "id": "<id from the command>" }],
+  // Without it the app still runs; the UI says memory is temporary.
   "observability": { "enabled": true }
 }

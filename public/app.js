@@ -269,6 +269,19 @@ tabChat.addEventListener('click', () => showTab('chat'));
 fetch(API + '/api/health')
   .then((r) => r.json())
   .then((h) => {
+    if (h.storage === 'memory') {
+      const bar = document.createElement('div');
+      bar.className = 'storage-warn';
+      bar.textContent = 'الذاكرة مؤقتة على النسخة دي — المشاريع والجلسات ممكن تختفي لما السيرفر يرتاح.';
+      document.body.appendChild(bar);
+      document.body.classList.add('has-warn');
+    }
+  })
+  .catch(() => {});
+
+fetch(API + '/api/health')
+  .then((r) => r.json())
+  .then((h) => {
     const first = Object.entries(h.models || {}).find(([, m]) => m && !String(m).startsWith('error'));
     chip.textContent = first ? first[1] : 'no key';
     chip.title = Object.entries(h.providers || {})

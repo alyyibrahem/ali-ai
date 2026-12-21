@@ -52,8 +52,9 @@ function renderModels(models) {
   for (const m of models) {
     const row = document.createElement('div');
     row.className = 'model-row';
+    const busy = /429|503|quota|demand/i.test(m.error || '');
     const dot = document.createElement('i');
-    dot.className = 'live ' + (!m.configured ? 'off' : m.live ? 'ok' : 'bad');
+    dot.className = 'live ' + (!m.configured ? 'off' : m.live ? 'ok' : busy ? 'warn' : 'bad');
     const name = document.createElement('span');
     name.className = 'm-name';
     name.textContent = m.provider;
@@ -65,8 +66,8 @@ function renderModels(models) {
     else if (/503|high demand/i.test(m.error || '')) detail.textContent = 'مشغول دلوقتي';
     else detail.textContent = 'المفتاح موجود ومش بيرد';
     const tag = document.createElement('span');
-    tag.className = 'tag ' + (!m.configured ? 'off' : m.live ? 'ok' : 'warn');
-    tag.textContent = !m.configured ? 'مش متضاف' : m.live ? 'شغال' : 'متعطل';
+    tag.className = 'tag ' + (!m.configured ? 'off' : m.live ? 'ok' : busy ? 'warn' : 'bad');
+    tag.textContent = !m.configured ? 'مش متضاف' : m.live ? 'شغال' : busy ? 'مشغول دلوقتي' : 'متعطل';
     row.append(dot, name, detail, tag);
     box.appendChild(row);
   }

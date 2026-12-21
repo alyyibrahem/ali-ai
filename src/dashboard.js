@@ -49,6 +49,10 @@ async function probeModels(env, uid, force = false) {
           error: String((lastErr && lastErr.message) || 'no answer').slice(0, 140),
         };
   }
+  // A failure is cached briefly, not for the full five minutes: rate limits
+  // clear fast, and a stale red dot makes the dashboard look broken.
+  const anyDown = Object.values(out.providers).some((p) => p.configured && !p.live);
+  if (anyDown) out.at = Date.now() - (PROBE_TTL_MS - 90 * 1000);
   await setProbe(env, uid, out);
   return out;
 }
@@ -69,6 +73,7 @@ export async function buildDashboard(env, uid, opts = {}) {
 
   return {
     user: uid,
+    storage: env.MEMORY ? 'kv' : 'memory',
     models: PROVIDERS.map((provider) => {
       const p = probe.providers[provider] || {};
       return {

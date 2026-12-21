@@ -238,6 +238,7 @@ export default {
           }
           out.ok = Object.values(out.providers).some((p) => p.configured);
           out.render_connected = renderConnected(env);
+          out.storage = env.MEMORY ? 'kv' : 'memory';
           return json(env, out);
         }
         if (path === '/api/dashboard') {
