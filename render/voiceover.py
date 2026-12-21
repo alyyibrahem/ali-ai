@@ -17,6 +17,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -60,8 +61,21 @@ def speak_gemini(text, out_path):
         headers={"content-type": "application/json", "x-goog-api-key": key},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=120) as response:
-        data = json.load(response)
+    # The free TTS quota is small and it rate-limits a burst of shots, so a
+    # 429 is waited out instead of dropping that line from the video.
+    attempt = 0
+    while True:
+        try:
+            with urllib.request.urlopen(req, timeout=120) as response:
+                data = json.load(response)
+            break
+        except urllib.error.HTTPError as error:
+            attempt += 1
+            if error.code not in (429, 500, 502, 503, 504) or attempt > 3:
+                raise
+            wait = (6, 18, 40)[attempt - 1]
+            print("gemini tts %s, retry %d in %ds" % (error.code, attempt, wait))
+            time.sleep(wait)
     part = data["candidates"][0]["content"]["parts"][0]["inlineData"]
     raw = base64.b64decode(part["data"])
     pcm = out_path + ".pcm"
