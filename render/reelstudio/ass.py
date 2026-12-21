@@ -106,7 +106,9 @@ def _wrap(text, font_size, width, max_chars=None):
 
 def _styles(theme):
     gold = ass_color(theme["gold"])
-    orange = ass_color(theme["orange"])
+    # A lighter gold for the second style: the palette is gold on black, so no
+    # other hue ever appears in a frame.
+    light_gold = ass_color(theme.get("gold_light") or "#F0D9A0")
     text = ass_color(theme["text"])
     caption = ass_color(theme["caption"])
     outline = ass_color(theme["outline"])
@@ -132,7 +134,7 @@ def _styles(theme):
 
     return [
         row("Title", FONT_TITLE, DEFAULT_SIZES["title"], gold, True, 6, 3),
-        row("Accent", FONT_TITLE, DEFAULT_SIZES["accent"], orange, True, 6, 3),
+        row("Accent", FONT_TITLE, DEFAULT_SIZES["accent"], light_gold, True, 6, 3),
         row("Sub", FONT_BODY, DEFAULT_SIZES["sub"], text, False, 5, 2),
         row("Caption", FONT_BODY, DEFAULT_SIZES["caption"], caption, False, 5, 2),
         row("Label", FONT_TITLE, DEFAULT_SIZES["label"], gold, False, 4, 2),

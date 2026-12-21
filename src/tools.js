@@ -70,6 +70,19 @@ export async function makeIdeas(env, count = 10, around = '') {
 // Script -> shot list for the render pipeline. Every shot is a gradient card
 // with his look; if a voice-over file is supplied per shot, the workflow drops
 // the silence and lets the VO drive the timing instead.
+// Latin words dropped inside an Arabic line read badly (bidi). On-screen text
+// says الذكاء الاصطناعي, and any Latin left over is isolated with LRI/PDI so it
+// keeps its direction without breaking the sentence around it.
+export function arabicOnScreen(text) {
+  return String(text || '')
+    .replace(/\bAI\b/g, 'الذكاء الاصطناعي')
+    .replace(/\bChatGPT\b/g, 'شات جي بي تي')
+    .replace(/\bGPT\b/g, '')
+    .replace(/([A-Za-z][A-Za-z0-9 .+#-]*[A-Za-z0-9])/g, '\u2066$1\u2069')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function toShotlist(script, opts = {}) {
   const shots = Array.isArray(script.shots) ? script.shots : [];
   const styles = ['title', 'accent', 'title', 'accent', 'title'];
@@ -84,7 +97,7 @@ export function toShotlist(script, opts = {}) {
   ];
 
   const out = shots.map((s, i) => {
-    const text = String(s.text || s.vo || '').trim();
+    const text = arabicOnScreen(s.text || s.vo || '');
     const dur = Math.max(2, Math.min(9, Number(s.dur) || 7));
     const shot = {
       duration: dur,
@@ -105,7 +118,7 @@ export function toShotlist(script, opts = {}) {
         word_interval: 0.18,
       });
     }
-    if (s.vo) shot.captions = [{ text: s.vo, start: 0.3, end: Math.max(1.2, dur - 0.2) }];
+    if (s.vo) shot.captions = [{ text: arabicOnScreen(s.vo), start: 0.3, end: Math.max(1.2, dur - 0.2) }];
     return shot;
   });
 
