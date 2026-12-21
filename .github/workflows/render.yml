@@ -39,19 +39,25 @@ jobs:
           printf '%s' "$SHOTLIST" > out/shotlist.json
           python3 -c "import json;d=json.load(open('out/shotlist.json'));print('shots:',len(d.get('shots',[])))"
 
+      - name: Voice over (edge-tts, Egyptian Arabic)
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check edge-tts
+          export PATH="$PATH:$HOME/.local/bin"
+          python3 render/voiceover.py out/shotlist.json out || echo "voice-over skipped, rendering silent"
+
       - name: Render
         env:
           TITLE: ${{ inputs.title }}
         run: |
           safe=$(printf '%s' "$TITLE" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-40)
           [ -z "$safe" ] && safe=reel
-          bash render/bin/reel render out/shotlist.json -o "out/${safe}.mp4" --preset veryfast
-          bash render/bin/reel probe "out/${safe}.mp4"
+          ./render/bin/reel render out/shotlist.json -o "out/${safe}.mp4" --preset veryfast
+          ./render/bin/reel probe "out/${safe}.mp4"
 
       - name: Grab review frames
         run: |
           mp4=$(ls out/*.mp4 | head -1)
-          bash render/bin/reel frames "$mp4" --at 1.0,4.0 --out out/frames || true
+          ./render/bin/reel frames "$mp4" --at 1.0,4.0 --out out/frames || true
 
       - name: Save the caption
         if: ${{ inputs.caption != '' }}
