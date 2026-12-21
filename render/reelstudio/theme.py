@@ -1,7 +1,8 @@
 """Colour themes.
 
 The default theme is the Funnel look: near-black background, gold #D8B054 as
-the primary accent, orange #F2761F as the secondary accent. Everything
+the primary accent, a lighter gold #F0D9A0 for the second voice. Every text
+colour in the frame is a shade of gold - no second hue ever appears. Everything
 downstream reads colours from a theme dict, so a project can override any
 single value with a "colors" block.
 """
@@ -10,17 +11,19 @@ THEMES = {
     "funnel": {
         "bg": ["#0A0A0B", "#171009", "#2A1D08"],
         "gold": "#D8B054",
-        "orange": "#F2761F",
-        "text": "#F6F0E4",
-        "caption": "#FFFFFF",
+        "gold_light": "#F0D9A0",
+        "orange": "#F0D9A0",
+        "text": "#EBD3A2",
+        "caption": "#F3E2B8",
         "outline": "#000000",
     },
     "gold": {
         "bg": ["#120E06", "#241A08", "#3A2A0C"],
         "gold": "#D8B054",
-        "orange": "#F2761F",
-        "text": "#FBF3E2",
-        "caption": "#FFFFFF",
+        "gold_light": "#F0D9A0",
+        "orange": "#F0D9A0",
+        "text": "#EBD3A2",
+        "caption": "#F3E2B8",
         "outline": "#000000",
     },
     "cream": {

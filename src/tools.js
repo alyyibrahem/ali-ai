@@ -74,10 +74,15 @@ export async function makeIdeas(env, count = 10, around = '') {
 // says الذكاء الاصطناعي, and any Latin left over is isolated with LRI/PDI so it
 // keeps its direction without breaking the sentence around it.
 export function arabicOnScreen(text) {
+  const AI = 'الذكاء الاصطناعي';
+  const GPT = 'شات جي بي تي';
   return String(text || '')
-    .replace(/\bAI\b/g, 'الذكاء الاصطناعي')
-    .replace(/\bChatGPT\b/g, 'شات جي بي تي')
-    .replace(/\bGPT\b/g, '')
+    // "الـAI" keeps its Arabic article: drop it with the Latin, then rewrite
+    .replace(/الـ?\s*AI\b/gi, AI)
+    .replace(/\bAI\b/gi, AI)
+    .replace(/الـ?\s*ChatGPT\b/gi, GPT)
+    .replace(/\bChatGPT\b/gi, GPT)
+    .replace(/\bGPT\b/gi, '')
     .replace(/([A-Za-z][A-Za-z0-9 .+#-]*[A-Za-z0-9])/g, '\u2066$1\u2069')
     .replace(/\s+/g, ' ')
     .trim();
