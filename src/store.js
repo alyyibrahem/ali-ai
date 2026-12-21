@@ -5,7 +5,7 @@
 
 const local = new Map();
 
-function kv(env) {
+export function kvStore(env) {
   const b = env && env.MEMORY;
   if (b && typeof b.get === 'function') {
     return {
@@ -14,6 +14,9 @@ function kv(env) {
       },
       async put(key, value) {
         await b.put(key, JSON.stringify(value));
+      },
+      async delete(key) {
+        await b.delete(key);
       },
     };
   }
@@ -24,16 +27,15 @@ function kv(env) {
     async put(key, value) {
       local.set(key, value);
     },
+    async delete(key) {
+      local.delete(key);
+    },
   };
 }
 
-export const STAGES = ['idea', 'script', 'rendered', 'posted'];
+const kv = kvStore;
 
-export function uidFrom(request, body) {
-  const header = request && request.headers ? request.headers.get('x-ali-uid') : '';
-  const raw = (body && body.uid) || header || 'ali';
-  return String(raw).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40) || 'ali';
-}
+export const STAGES = ['idea', 'script', 'rendered', 'posted'];
 
 // --- projects --------------------------------------------------------------
 

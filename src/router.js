@@ -11,6 +11,7 @@ export const TASKS = {
   chat: { chain: ['groq', 'gemini', 'openrouter'], timeout: 18000, budget: 40000, maxTokens: 1200, temperature: 0.8 },
   script: { chain: ['gemini', 'openrouter', 'groq'], timeout: 55000, budget: 95000, maxTokens: 3000, temperature: 0.9 },
   caption: { chain: ['groq', 'gemini', 'openrouter'], timeout: 18000, budget: 40000, maxTokens: 900, temperature: 0.9 },
+  reason: { chain: ['groq', 'gemini', 'openrouter'], timeout: 12000, budget: 22000, maxTokens: 500, temperature: 0.3 },
   ideas: { chain: ['gemini', 'groq', 'openrouter'], timeout: 30000, budget: 60000, maxTokens: 1800, temperature: 1.0 },
 };
 

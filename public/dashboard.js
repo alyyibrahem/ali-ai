@@ -11,9 +11,14 @@ let filter = null;
 function api(path, opts = {}) {
   return fetch(API + path, {
     ...opts,
-    headers: { 'content-type': 'application/json', 'x-ali-uid': UID, ...(opts.headers || {}) },
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json', ...(opts.headers || {}) },
   }).then(async (r) => {
     const j = await r.json().catch(() => ({}));
+    if (r.status === 401) {
+      window.dispatchEvent(new Event('onion:signed-out'));
+      throw new Error('محتاج تسجيل دخول');
+    }
     if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
     return j;
   });
@@ -397,7 +402,15 @@ document.querySelectorAll('.stage').forEach((b) => {
 
 window.addEventListener('ali:show-dash', () => load());
 
-load().then(() => {
-  const m = location.hash.match(/^#p([\w-]+)$/);
-  if (m) openProject({ id: m[1] });
-});
+let booted = false;
+function boot() {
+  if (booted) return;
+  booted = true;
+  load().then(() => {
+    const m = location.hash.match(/^#p([\w-]+)$/);
+    if (m) openProject({ id: m[1] });
+  });
+}
+
+window.addEventListener('onion:signed-in', boot);
+if (window.ONION_USER) boot();

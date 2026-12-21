@@ -33,6 +33,10 @@ export function newThreadId() {
   return 't_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
 
+export function turnsOf(thread) {
+  return (thread.turns || []).map((t) => ({ role: t.role, content: t.content, at: t.at }));
+}
+
 export function messagesFor(thread) {
   return (thread.turns || []).map((t) => ({
     role: t.role === 'assistant' ? 'assistant' : 'user',

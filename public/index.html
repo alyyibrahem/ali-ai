@@ -18,7 +18,35 @@
       <button id="tab-chat" class="tab" type="button">الشات</button>
     </nav>
     <span id="model-chip" class="chip" title="الموديل اللي رد">…</span>
+    <button id="logout-btn" class="ghost hidden" type="button">خروج</button>
   </header>
+
+  <!-- ============ auth ============ -->
+  <main id="view-auth" class="auth hidden">
+    <div class="auth-card">
+      <img class="auth-logo" src="/icon-192.png" alt="Onion" />
+      <h1>Onion</h1>
+      <p class="auth-sub" id="auth-sub">ادخل بحسابك</p>
+
+      <form id="auth-form" autocomplete="on">
+        <label class="vfield">
+          <span>الإيميل</span>
+          <input id="auth-email" type="email" dir="ltr" autocomplete="email" required />
+        </label>
+        <label class="vfield">
+          <span>الباسورد</span>
+          <input id="auth-pass" type="password" dir="ltr" autocomplete="current-password" required minlength="8" />
+        </label>
+        <div id="auth-error" class="auth-error hidden"></div>
+        <button id="auth-submit" class="primary" type="submit">ادخل</button>
+      </form>
+
+      <button id="auth-toggle" class="auth-toggle" type="button">معنديش حساب — اعمل واحد</button>
+      <p class="auth-note">
+        مفيش تأكيد على الإيميل، فالباسورد هو الحاجة الوحيدة اللي بتحمي حسابك — خليه طويل ومتشاركوش.
+      </p>
+    </div>
+  </main>
 
   <!-- ============ dashboard ============ -->
   <main id="view-dash" class="dash">
@@ -107,6 +135,7 @@
   </dialog>
 
   <script src="/config.js"></script>
+  <script src="/auth.js" type="module"></script>
   <script src="/app.js" type="module"></script>
   <script src="/dashboard.js" type="module"></script>
 </body>

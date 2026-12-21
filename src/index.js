@@ -4,12 +4,12 @@
 // Runs the same way under `wrangler dev` and under dev/server.mjs.
 
 import { run, status as routerStatus } from './router.js';
+import { openStream, deltaOf } from './stream.js';
 import { resolveModel, configured } from './providers.js';
-import { CHAT, systemWithContext } from './prompts.js';
+import { CHAT, REASON, systemWithContext, timelineBlock } from './prompts.js';
 import { makeScript, makeCaption, makeIdeas, toShotlist } from './tools.js';
-import { memoryFor, newThreadId, messagesFor } from './memory.js';
+import { memoryFor, newThreadId, messagesFor, turnsOf } from './memory.js';
 import {
-  uidFrom,
   getProjects,
   getProject,
   saveProject,
@@ -21,6 +21,16 @@ import {
 } from './store.js';
 import { buildDashboard } from './dashboard.js';
 import { triggerRender, recentRuns, renderConnected } from './render.js';
+import {
+  signup,
+  login,
+  createSession,
+  destroySession,
+  userFromRequest,
+  publicUser,
+  sessionCookie,
+  clearCookie,
+} from './auth.js';
 
 function corsHeaders(env) {
   return {
@@ -30,10 +40,10 @@ function corsHeaders(env) {
   };
 }
 
-function json(env, data, status = 200) {
+function json(env, data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', ...corsHeaders(env) },
+    headers: { 'content-type': 'application/json; charset=utf-8', ...corsHeaders(env), ...extra },
   });
 }
 
@@ -54,9 +64,8 @@ function command(message) {
 
 // --- chat ------------------------------------------------------------------
 
-async function handleChat(env, request) {
+async function handleChat(env, request, uid) {
   const body = await readBody(request);
-  const uid = uidFrom(request, body);
   const mem = memoryFor(env, uid);
   const message = String(body.message || '').trim();
   if (!message) return json(env, { error: 'اكتب حاجة الأول.' }, 400);
@@ -117,8 +126,35 @@ async function handleChat(env, request) {
 
   const facts = await mem.getFacts();
   const thread = await mem.getThread(threadId);
+  const history = turnsOf(thread);
   const messages = [...messagesFor(thread), { role: 'user', content: message }];
-  const res = await run('chat', env, { system: systemWithContext(CHAT, facts), messages });
+  const clock = timelineBlock(history);
+  let system = `${systemWithContext(CHAT, facts)}\n\n${clock}`;
+
+  // Questions that need working out get a hidden reasoning pass first. Cheap
+  // questions skip it, and the reasoning never reaches the visible reply.
+  const needsThinking =
+    /(ليه|ليه\?|ازاي|إزاي|اشرح|فسر|قارن|خطة|خطط|حلل|أفضل|اختار|قرار|مشكلة|احسب|رتب)/.test(message) ||
+    message.length > 160;
+  let thought = null;
+  if (needsThinking) {
+    try {
+      const r = await run('reason', env, {
+        system: REASON,
+        messages: [
+          { role: 'user', content: `${clock}\n\nالسؤال: ${message}` },
+        ],
+      });
+      thought = r.text.trim().slice(0, 900);
+    } catch {
+      thought = null; // reasoning is a bonus, never a reason to fail the reply
+    }
+  }
+  if (thought) {
+    system += `\n\nخطة تفكير داخلية (متظهرهاش في الرد ومتتكلمش عنها، استخدمها بس):\n${thought}`;
+  }
+
+  const res = await run('chat', env, { system, messages });
   const saved = await mem.appendTurn(threadId, 'user', message);
   await mem.appendTurn(threadId, 'assistant', res.text);
   await touchSession(env, uid, threadId, message, (saved.turns || []).length + 1);
@@ -133,14 +169,106 @@ async function handleChat(env, request) {
     fell_back: res.attempts.length > 0,
     tried: res.attempts.map((a) => a.provider),
     answered_by: `${res.provider} · ${res.model}`,
+    thought: Boolean(thought),
+    at: Date.now(),
+  });
+}
+
+
+// Streaming chat: tokens arrive as they are produced. Reasoning, when it runs,
+// is announced first so the wait is visible instead of silent, and it never
+// puts reasoning text into the reply.
+async function handleChatStream(env, request, uid) {
+  const body = await readBody(request);
+  const mem = memoryFor(env, uid);
+  const message = String(body.message || '').trim();
+  if (!message) return json(env, { error: 'اكتب حاجة الأول.' }, 400);
+  const threadId = body.threadId || newThreadId();
+
+  const facts = await mem.getFacts();
+  const thread = await mem.getThread(threadId);
+  const history = turnsOf(thread);
+  const clock = timelineBlock(history);
+  let system = `${systemWithContext(CHAT, facts)}\n\n${clock}`;
+  const messages = [...messagesFor(thread).slice(-8), { role: 'user', content: message }];
+  const needsThinking =
+    /(ليه|ازاي|إزاي|اشرح|فسر|قارن|خطة|خطط|حلل|أفضل|اختار|قرار|مشكلة|احسب|رتب)/.test(message) ||
+    message.length > 200;
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (obj) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+      const t0 = Date.now();
+      try {
+        send({ open: true, threadId, at: t0 });
+        if (needsThinking) {
+          send({ thinking: true });
+          try {
+            const r = await run('reason', env, {
+              system: REASON,
+              messages: [{ role: 'user', content: `${clock}\n\nالسؤال: ${message}` }],
+              budget: 9000,
+              timeout: 8000,
+            });
+            system += `\n\nخطة تفكير داخلية (متظهرهاش في الرد، استخدمها بس):\n${r.text.trim().slice(0, 700)}`;
+          } catch {}
+        }
+
+        const up = await openStream(env, { system, messages, maxTokens: 1200, origin: env.APP_ORIGIN });
+        send({ meta: { provider: up.provider, model: up.model } });
+
+        const reader = up.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+        let full = '';
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split('\n');
+          buf = lines.pop() || '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const payload = trimmed.slice(5).trim();
+            if (!payload || payload === '[DONE]') continue;
+            const text = deltaOf(up.provider, payload);
+            if (!text) continue;
+            full += text;
+            send({ t: text });
+          }
+        }
+
+        await mem.appendTurn(threadId, 'user', message);
+        await mem.appendTurn(threadId, 'assistant', full);
+        await touchSession(env, uid, threadId, message, history.length + 2);
+        send({
+          done: true, at: Date.now(), provider: up.provider, model: up.model,
+          ms: Date.now() - t0, chars: full.length, fell_back: up.attempts.length > 0,
+        });
+      } catch (err) {
+        send({ error: String(err.message || err), code: err.code || 'stream_error' });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      ...corsHeaders(env),
+    },
   });
 }
 
 // --- projects --------------------------------------------------------------
 
-async function handleNewProject(env, request) {
+async function handleNewProject(env, request, uid) {
   const body = await readBody(request);
-  const uid = uidFrom(request, body);
   const title = String(body.title || '').trim().slice(0, 120);
   if (!title) return json(env, { error: 'اكتب اسم المشروع.' }, 400);
   const project = await saveProject(env, uid, {
@@ -152,9 +280,8 @@ async function handleNewProject(env, request) {
   return json(env, { project });
 }
 
-async function handleProjectAction(env, request, action) {
+async function handleProjectAction(env, request, action, uid) {
   const body = await readBody(request);
-  const uid = uidFrom(request, body);
   const id = String(body.id || '');
   const project = await getProject(env, uid, id);
   if (!project) return json(env, { error: 'المشروع مش موجود.' }, 404);
@@ -231,6 +358,31 @@ export default {
 
     try {
       if (path.startsWith('/api/')) {
+        // ---- open: accounts ------------------------------------------------
+        if (path === '/api/auth/signup' && request.method === 'POST') {
+          const body = await readBody(request);
+          const res = await signup(env, body.email, body.password);
+          if (res.error) return json(env, { error: res.error, code: res.code }, 400);
+          const token = await createSession(env, res.user.id);
+          return json(env, { user: publicUser(res.user) }, 200, { 'set-cookie': sessionCookie(token) });
+        }
+        if (path === '/api/auth/login' && request.method === 'POST') {
+          const body = await readBody(request);
+          const res = await login(env, body.email, body.password);
+          if (res.error) return json(env, { error: res.error, code: res.code }, 401);
+          const token = await createSession(env, res.user.id);
+          return json(env, { user: publicUser(res.user) }, 200, { 'set-cookie': sessionCookie(token) });
+        }
+        if (path === '/api/auth/logout' && request.method === 'POST') {
+          const cookie = request.headers.get('cookie') || '';
+          const m = cookie.match(/onion_session=([^;]+)/);
+          if (m) await destroySession(env, m[1]);
+          return json(env, { ok: true }, 200, { 'set-cookie': clearCookie() });
+        }
+        if (path === '/api/auth/me') {
+          const user = await userFromRequest(env, request);
+          return json(env, { user: publicUser(user) });
+        }
         if (path === '/api/health') {
           const out = { ok: false, providers: routerStatus(env), models: {} };
           for (const p of configured(env)) {
@@ -245,32 +397,34 @@ export default {
           out.storage = env.MEMORY ? 'kv' : 'memory';
           return json(env, out);
         }
+
+        // ---- everything below needs a signed-in user -----------------------
+        const user = await userFromRequest(env, request);
+        if (!user) return json(env, { error: 'محتاج تسجيل دخول الأول.', code: 'unauthorized' }, 401);
+        const uid = user.id;
+
         if (path === '/api/dashboard') {
-          const uid = uidFrom(request, {});
           return json(env, await buildDashboard(env, uid, { force_probe: url.searchParams.get('probe') === '1' }));
         }
-        if (path === '/api/project/new' && request.method === 'POST') return handleNewProject(env, request);
+        if (path === '/api/project/new' && request.method === 'POST') return handleNewProject(env, request, uid);
         if (path === '/api/project/get') {
-          const uid = uidFrom(request, {});
           const project = await getProject(env, uid, url.searchParams.get('id') || '');
           if (!project) return json(env, { error: 'مش موجود' }, 404);
           return json(env, { project });
         }
         if (path === '/api/projects') {
-          const uid = uidFrom(request, {});
           return json(env, { projects: Object.values(await getProjects(env, uid)) });
         }
         if (path.startsWith('/api/project/') && request.method === 'POST') {
-          return handleProjectAction(env, request, path.split('/').filter(Boolean)[2]);
+          return handleProjectAction(env, request, path.split('/').filter(Boolean)[2], uid);
         }
         if (path === '/api/renders') {
-          const uid = uidFrom(request, {});
           const runs = await recentRuns(env);
           return json(env, { ...runs, connected: renderConnected(env) });
         }
-        if (path === '/api/chat' && request.method === 'POST') return handleChat(env, request);
+        if (path === '/api/chat/stream' && request.method === 'POST') return handleChatStream(env, request, uid);
+        if (path === '/api/chat' && request.method === 'POST') return handleChat(env, request, uid);
         if (path === '/api/thread') {
-          const uid = uidFrom(request, {});
           const mem = memoryFor(env, uid);
           return json(env, await mem.getThread(url.searchParams.get('id') || ''));
         }

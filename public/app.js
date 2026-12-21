@@ -50,7 +50,14 @@ function renderInto(node, raw) {
   }
 }
 
-function addMessage(role, raw) {
+function clockOf(ts) {
+  const d = ts ? new Date(ts) : new Date();
+  return new Intl.DateTimeFormat('ar-EG', {
+    timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: true,
+  }).format(d);
+}
+
+function addMessage(role, raw, at) {
   if (hello && hello.parentNode) hello.remove();
   const wrap = el('div', `msg ${role === 'user' ? 'user' : 'ai'}`);
   wrap.appendChild(el('div', 'who', role === 'user' ? 'انت' : 'AI'));
@@ -58,6 +65,8 @@ function addMessage(role, raw) {
   if (role === 'user') body.textContent = raw;
   else renderInto(body, raw);
   wrap.appendChild(body);
+  const stamp = el('span', 'msg-time', clockOf(at));
+  body.appendChild(stamp);
   chat.appendChild(wrap);
   scrollDown();
   return body;
@@ -163,21 +172,111 @@ function ideasCard(node, res) {
 
 async function send(message) {
   if (busy || !message.trim()) return;
+  if (message.trim().startsWith('/')) return sendCommand(message);
+  busy = true;
+  sendBtn.disabled = true;
+  addMessage('user', message);
+  input.value = '';
+  input.style.height = 'auto';
+
+  if (hello && hello.parentNode) hello.remove();
+  const wrap = el('div', 'msg ai');
+  wrap.appendChild(el('div', 'who', 'AI'));
+  const body = el('div', 'body');
+  const textEl = el('div', 'streaming-text');
+  const status = el('div', 'note', 'بيفكر…');
+  body.append(textEl, status);
+  wrap.appendChild(body);
+  chat.appendChild(wrap);
+  scrollDown();
+
+  let acc = '';
+  try {
+    const r = await fetch(API + '/api/chat/stream', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ threadId: threadId || undefined, message }),
+    });
+    if (r.status === 401) {
+      status.textContent = 'الجلسة خلصت — سجّل دخول تاني.';
+      window.dispatchEvent(new Event('onion:signed-out'));
+      return;
+    }
+    if (!r.ok || !r.body) {
+      const err = await r.json().catch(() => ({}));
+      status.textContent = 'حصلت مشكلة: ' + (err.error || r.status);
+      status.className = 'error';
+      return;
+    }
+
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const parts = buf.split('\n\n');
+      buf = parts.pop() || '';
+      for (const part of parts) {
+        const line = part.trim();
+        if (!line.startsWith('data:')) continue;
+        let evt;
+        try { evt = JSON.parse(line.slice(5).trim()); } catch { continue; }
+        if (evt.threadId) {
+          threadId = evt.threadId;
+          localStorage.setItem(THREAD_KEY, threadId);
+        }
+        if (evt.meta) chip.textContent = evt.meta.model;
+        if (evt.t) {
+          if (status.parentNode) status.remove();
+          acc += evt.t;
+          textEl.textContent = acc;
+          scrollDown();
+        }
+        if (evt.done) {
+          if (evt.at) body.appendChild(el('span', 'msg-time', clockOf(evt.at)));
+          body.appendChild(el('div', 'meta', `${evt.provider} · ${evt.model}${evt.ms ? ' · ' + (evt.ms / 1000).toFixed(1) + 's' : ''}`));
+          if (evt.fell_back) body.appendChild(el('div', 'note', `رد عن طريق ${evt.provider} — الأول كان مشغول`));
+        }
+        if (evt.error) {
+          status.className = 'error';
+          status.textContent = evt.error;
+        }
+      }
+    }
+  } catch (err) {
+    status.className = 'error';
+    status.textContent = 'مش قادر أوصل للسيرفر: ' + err.message;
+  } finally {
+    busy = false;
+    sendBtn.disabled = false;
+    input.focus();
+  }
+}
+
+// Slash commands and tools use the plain JSON endpoint.
+async function sendCommand(message) {
   busy = true;
   sendBtn.disabled = true;
   addMessage('user', message);
   input.value = '';
   input.style.height = 'auto';
   const t = typing();
-
   try {
     const r = await fetch(API + '/api/chat', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-ali-uid': UID },
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ threadId: threadId || undefined, message }),
     });
     const res = await r.json();
     t.remove();
+    if (r.status === 401) {
+      window.dispatchEvent(new Event('onion:signed-out'));
+      return;
+    }
     if (!r.ok || res.error) {
       addMessage('ai', 'حصلت مشكلة: ' + (res.error || r.status));
       return;
@@ -187,7 +286,6 @@ async function send(message) {
       localStorage.setItem(THREAD_KEY, threadId);
     }
     if (res.provider && res.provider !== 'app') chip.textContent = res.model || res.provider;
-
     if (res.kind === 'script') {
       const node = addMessage('ai', 'السكريبت جاهز.');
       scriptCard(node, res);
@@ -201,10 +299,7 @@ async function send(message) {
       ideasCard(node, res);
       meta(node, res);
     } else {
-      const node = addMessage('ai', res.reply || '');
-      if (res.fell_back && res.tried && res.tried.length) {
-        node.appendChild(el('div', 'note', `رد عن طريق ${res.provider} — ${res.tried[0]} كان مشغول`));
-      }
+      const node = addMessage('ai', res.reply || '', res.at);
       meta(node, res);
     }
   } catch (err) {

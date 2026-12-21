@@ -1,0 +1,144 @@
+// Accounts: email + password, a signed-in cookie, and per-user separation.
+// No verification email (that needs a mail service we do not have), so the
+// password is the only thing protecting an account and the UI says so.
+
+import { kvStore } from './store.js';
+
+const SESSION_TTL_S = 60 * 60 * 24 * 30; // 30 days
+const PBKDF2_ITERATIONS = 100000;
+const MIN_PASSWORD = 8;
+
+const enc = new TextEncoder();
+
+function toB64(bytes) {
+  let s = '';
+  const arr = new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i += 1) s += String.fromCharCode(arr[i]);
+  return btoa(s);
+}
+
+function fromB64(str) {
+  const bin = atob(str);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// Standard base64: used where the value is decoded again (the password salt).
+function randomB64(bytes = 16) {
+  const buf = new Uint8Array(bytes);
+  crypto.getRandomValues(buf);
+  return toB64(buf);
+}
+
+// URL-safe, padding-free: used for opaque ids and the session token.
+function randomToken(bytes = 24) {
+  return randomB64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function pbkdf2(password, saltBytes) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: saltBytes, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    key,
+    256,
+  );
+  return toB64(bits);
+}
+
+export function normaliseEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+export function publicUser(user) {
+  return user ? { id: user.id, email: user.email, owner: Boolean(user.owner) } : null;
+}
+
+export async function userCount(env) {
+  const s = kvStore(env);
+  return (await s.get('users:count')) || 0;
+}
+
+export async function signup(env, email, password) {
+  const s = kvStore(env);
+  const clean = normaliseEmail(email);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean)) {
+    return { error: 'الإيميل مش صحيح.', code: 'bad_email' };
+  }
+  if (String(password || '').length < MIN_PASSWORD) {
+    return { error: `الباسورد لازم ${MIN_PASSWORD} حروف على الأقل.`, code: 'weak_password' };
+  }
+  if (await s.get(`email:${clean}`)) {
+    return { error: 'الإيميل ده متسجل قبل كده. جرّب تدخل.', code: 'email_taken' };
+  }
+
+  const count = (await s.get('users:count')) || 0;
+  // The first account owns the install and inherits whatever is already stored
+  // under the original single-user id, so nothing is lost when accounts arrive.
+  const owner = count === 0;
+  const id = owner ? 'ali' : `u_${randomToken(9)}`;
+  const salt = randomB64(16);
+  const hash = await pbkdf2(String(password), fromB64(salt));
+  const user = {
+    id,
+    email: clean,
+    salt,
+    hash,
+    owner,
+    created: Date.now(),
+  };
+  await s.put(`user:${id}`, user);
+  await s.put(`email:${clean}`, { id });
+  await s.put('users:count', count + 1);
+  return { user };
+}
+
+export async function login(env, email, password) {
+  const s = kvStore(env);
+  const clean = normaliseEmail(email);
+  const ref = await s.get(`email:${clean}`);
+  if (!ref) return { error: 'الإيميل أو الباسورد غلط.', code: 'bad_credentials' };
+  const user = await s.get(`user:${ref.id}`);
+  if (!user) return { error: 'الإيميل أو الباسورد غلط.', code: 'bad_credentials' };
+  const hash = await pbkdf2(String(password), fromB64(user.salt));
+  if (hash !== user.hash) return { error: 'الإيميل أو الباسورد غلط.', code: 'bad_credentials' };
+  return { user };
+}
+
+export async function createSession(env, userId) {
+  const s = kvStore(env);
+  const token = randomToken(32);
+  await s.put(`sess:${token}`, { userId, created: Date.now(), expires: Date.now() + SESSION_TTL_S * 1000 });
+  return token;
+}
+
+export async function destroySession(env, token) {
+  if (!token) return;
+  await kvStore(env).delete(`sess:${token}`);
+}
+
+function readCookie(request, name) {
+  const raw = request.headers.get('cookie') || '';
+  for (const part of raw.split(';')) {
+    const [k, ...rest] = part.trim().split('=');
+    if (k === name) return rest.join('=');
+  }
+  return '';
+}
+
+export async function userFromRequest(env, request) {
+  const token = readCookie(request, 'onion_session');
+  if (!token) return null;
+  const sess = await kvStore(env).get(`sess:${token}`);
+  if (!sess || (sess.expires && sess.expires < Date.now())) return null;
+  const user = await kvStore(env).get(`user:${sess.userId}`);
+  return user || null;
+}
+
+export function sessionCookie(token) {
+  return `onion_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_TTL_S}`;
+}
+
+export function clearCookie() {
+  return 'onion_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0';
+}
