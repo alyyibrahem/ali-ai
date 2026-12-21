@@ -1,5 +1,17 @@
 # Onion
 
+موقعين منفصلين على نفس الـAPI ونفس الـKV:
+
+| الموقع | الرابط | إيه فيه |
+| --- | --- | --- |
+| الشات | https://onion-ekf.pages.dev | الشات بس — مفيش لوحة ولا لينك ليها |
+| اللوحة | https://onion-dash.pages.dev | لوحة التحكم بس، باسم Dashboard Onion |
+
+كل واحد مشروع Pages لوحده، وكل واحد بيشتغل على الـroot بتاعه من غير ما يعتمد على routing التاني.
+الـAPI واحد: Worker اسمه `ali-ai` على https://ali-ai.onion-app.workers.dev، والاتنين بيوصلوله عن طريق
+Pages Function بيعمل proxy لـ`/api/*` (عشان الكوكيز تبقى same-origin والرابط اللي بيتشارك يبقى pages.dev بس).
+
+
 تطبيق الويب اسمه **Onion**. الفولدر والريبو اسمهم `ali-ai` وده مقصود — الاسم ده للمنتج بس.
 
 تطبيق واحد فيه تلات حاجات:
@@ -47,6 +59,25 @@ npx wrangler pages deploy public --project-name ali-ai
 
 الواجهة لوحدها ثابتة، والـWorker هو اللي بيكلم الموديلات و GitHub — عشان كده أي حساب جديد يتضاف بعدين على الـWorker من غير ما الواجهة تتغير.
 
+## نشر الموقعين
+
+```bash
+# الشات (من جذر الريبو)
+npx wrangler pages deploy public --project-name onion --branch main
+
+# اللوحة (من فولدر dash)
+cd dash && npx wrangler pages deploy . --project-name onion-dash --branch main
+```
+
+الـWorker:
+
+```bash
+npx wrangler deploy      # بيستخدم wrangler.jsonc اللي في الجذر
+```
+
+لو الـworkers.dev subdomain اتغير، المكان اللي بيتصلح فيه واحد: `functions/api/[[path]].js`
+(وكوبيه في `dash/functions/api/[[path]].js`) — فيه ثابت `origin` باسم الـWorker.
+
 ## الرندر
 
 `.github/workflows/render.yml` بياخد shot list كـinput، بيرندر بـ`render/bin/reel`، وبيرجّع الـMP4 والكابشن كـartifact.
@@ -72,6 +103,7 @@ npx wrangler secret put GITHUB_REPO    # مثال: alyyibrahem/ali-ai
 - **النشر على انستجرام يدوي**: مفيش API مجاني للنشر.
 - **Groq و OpenRouter** محتاجين حساب عندهم بمفتاح مجاني؛ لحد ما يتحطوا، Gemini لوحده شغال. الصوت بيحتاج Groq لأنه هو اللي بيعمل Whisper، والصور بتقراها Gemini بس.
 - **الحسابات**: تسجيل بالإيميل والباسورد، الباسورد متخزن كـPBKDF2 (100k، salt لكل حساب) ومش بيرجع في أي رد. كل حساب عنده مشاريعه وجلساته وملفاته لوحده.
+- **اللوحة على موقع تاني**: `onion-dash.pages.dev` مشروح فوق. الشات مالوش أي طريق للوحة، و`/dashboard` على موقع الشات بيرجع 404.
 - **قايمة المسجلين**: مش ظاهرة في اللوحة على طول. زر «باسورد التسجيلات» بيطلع كود لمرة واحدة (١٠ دقايق، استخدام واحد) والكود بيفتح الكارد. القايمة فيها الإيميلات وحالتها بس — مفيش باسورد ولا hash بيرجع من أي endpoint.
 - **الـKV بيتأخر شوية**: بعد كتابة ممكن تقرا قيمة قديمة لثواني، فالعدّادات في اللوحة ممكن تبان قديمة أول ما تفتح.
 - **حدود المجاني بتتغير**: Gemini بيدي حصة يومية مجانية، وبيتقلّل وقت الزحمة (503). الكود بيجرب موديل تاني أو provider تاني بدل ما يفشل.
@@ -90,7 +122,8 @@ npx wrangler secret put GITHUB_REPO    # مثال: alyyibrahem/ali-ai
 
 ```
 src/        الـWorker: router + providers + tools + dashboard + store + auth + admin + attach
-public/     الواجهة (RTL عربي، غامق + أخضر نيون، لوجو البصل)
+public/     واجهة الشات (RTL عربي، غامق + أخضر نيون، لوجو البصل)
+dash/       موقع اللوحة لوحده: index.html + boot.js + dashboard.js + proxy بتاعه
 render/     بايبلاين الفيديو (نفس reel-studio) — ffmpeg + خط Noto Kufi
 dev/        سيرفر محلي بيشغل نفس الـWorker على Node
 .github/    workflow الرندر

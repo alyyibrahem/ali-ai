@@ -5,6 +5,7 @@ const API = window.API_BASE || '';
 const $ = (id) => document.getElementById(id);
 
 const viewAuth = $('view-auth');
+// The dashboard is a separate site now; this page may not contain it at all.
 const viewDash = $('view-dash');
 const viewChat = $('view-chat');
 const composer = $('composer');
@@ -29,7 +30,7 @@ function showError(message) {
 
 export function showAuth() {
   viewAuth.classList.remove('hidden');
-  viewDash.classList.add('hidden');
+  if (viewDash) viewDash.classList.add('hidden');
   viewChat.classList.add('hidden');
   composer.classList.add('hidden');
   logoutBtn.classList.add('hidden');

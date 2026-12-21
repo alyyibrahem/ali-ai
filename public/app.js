@@ -356,10 +356,7 @@ document.querySelectorAll('[data-cmd]').forEach((b) => {
 
 // Routing: chat at /, dashboard at /dashboard. Each has its own link, and a
 // hard refresh lands on the right screen.
-const viewDash = document.getElementById('view-dash');
 const viewChat = document.getElementById('view-chat');
-const tabDash = document.getElementById('tab-dash');
-const tabChat = document.getElementById('tab-chat');
 
 function currentRoute() {
   const p = location.pathname.replace(/\/+$/, '');
@@ -368,18 +365,12 @@ function currentRoute() {
 }
 
 function applyRoute() {
-  const dash = currentRoute() === 'dash';
-  viewDash.classList.toggle('hidden', !dash);
-  viewChat.classList.toggle('hidden', dash);
-  composer.classList.toggle('hidden', dash);
-  if (tabDash) tabDash.classList.toggle('on', dash);
-  if (tabChat) tabChat.classList.toggle('on', !dash);
-  // The dashboard has its own name; the chat keeps the plain Onion lockup.
-  document.title = dash ? 'Dashboard Onion' : 'Onion';
-  const brand = document.getElementById('brand-name');
-  if (brand) brand.textContent = dash ? 'Dashboard Onion' : 'Onion';
-  if (dash) window.dispatchEvent(new Event('ali:show-dash'));
-  else input.focus();
+  // The chat site has one screen. The dashboard is a separate site on its own
+  // origin, so there is nothing to route between here.
+  viewChat.classList.remove('hidden');
+  composer.classList.remove('hidden');
+  document.title = 'Onion';
+  input.focus();
 }
 
 window.applyRoute = applyRoute;

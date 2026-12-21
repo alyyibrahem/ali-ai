@@ -2,7 +2,9 @@
 // this origin. The Worker origin lives in a Pages env var, never in the client.
 export async function onRequest(context) {
   const { request, env, params } = context;
-  const origin = (env.WORKER_ORIGIN || '').replace(/\/$/, '');
+  // Fall back to the Worker's own host when the Pages var is unset, so a
+  // renamed workers.dev subdomain never takes the site down.
+  const origin = (env.WORKER_ORIGIN || 'https://ali-ai.onion-app.workers.dev').replace(/\/$/, '');
   if (!origin) {
     return new Response(JSON.stringify({ error: 'backend not configured' }), {
       status: 500,

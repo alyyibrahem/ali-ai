@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#131416" />
+  <title>Dashboard Onion</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><img class="mark" src="/logo-mark.png" alt="" /><span id="brand-name">Dashboard Onion</span></div>
+    <span id="model-chip" class="chip" title="الموديل اللي رد">…</span>
+    <button id="logout-btn" class="ghost hidden" type="button">خروج</button>
+  </header>
+
+  <!-- ============ auth ============ -->
+  <main id="view-auth" class="auth hidden">
+    <div class="auth-card">
+      <img class="auth-logo" src="/icon-192.png" alt="Onion" />
+      <h1>Dashboard Onion</h1>
+      <p class="auth-sub" id="auth-sub">ادخل بحسابك</p>
+
+      <form id="auth-form" autocomplete="on">
+        <label class="vfield">
+          <span>الإيميل</span>
+          <input id="auth-email" type="email" dir="ltr" autocomplete="email" required />
+        </label>
+        <label class="vfield">
+          <span>الباسورد</span>
+          <input id="auth-pass" type="password" dir="ltr" autocomplete="current-password" required minlength="8" />
+        </label>
+        <div id="auth-error" class="auth-error hidden"></div>
+        <button id="auth-submit" class="primary" type="submit">ادخل</button>
+      </form>
+      <p class="auth-note">
+        مفيش تأكيد على الإيميل، فالباسورد هو الحاجة الوحيدة اللي بتحمي حسابك — خليه طويل ومتشاركوش.
+      </p>
+    </div>
+  </main>
+
+  <!-- ============ dashboard ============ -->
+  <main id="view-dash" class="dash hidden">
+    <section class="greet">
+      <h1>Onion</h1>
+      <p>أهلاً. كل حاجة هنا من شغلك انت — ابدأ بمشروع من تحت.</p>
+    </section>
+
+    <section class="seg" id="dash-seg">
+      <button class="seg-btn on" data-view="projects" type="button">المشاريع</button>
+      <button class="seg-btn hidden" data-view="users" type="button" id="seg-users">المسجلين</button>
+    </section>
+
+    <section class="grid" id="projects-panel">
+      <article class="card pad" id="models-card">
+        <div class="card-head">
+          <h2>الموديلات والمفاتيح</h2>
+          <button id="probe-btn" class="tiny" type="button">افحص دلوقتي</button>
+        </div>
+        <div id="models-list" class="models"></div>
+      </article>
+
+      <article class="card pad" id="sessions-card">
+        <div class="card-head">
+          <h2>الجلسات</h2>
+          <span class="tiny" id="sessions-count">0</span>
+        </div>
+        <div id="sessions-list" class="models"></div>
+      </article>
+
+      <article class="card pad" id="renders-card">
+        <div class="card-head">
+          <h2>الرندر</h2>
+          <span class="tiny" id="renders-state"></span>
+        </div>
+        <div id="renders-list" class="models"></div>
+      </article>
+    </section>
+
+    <section class="card pad hidden" id="admin-card">
+      <div class="card-head">
+        <h2>المسجلين</h2>
+        <span class="tiny" id="admin-count"></span>
+      </div>
+      <div id="admin-gate">
+        <p class="note" style="margin:0 0 10px">القايمة دي مقفولة. اطلب كود لمرة واحدة وهيتفتح.</p>
+        <button id="admin-request" class="primary" type="button">باسورد التسجيلات</button>
+        <div id="admin-code-out"></div>
+        <form id="admin-form" class="admin-form hidden">
+          <input id="admin-code" type="text" dir="ltr" placeholder="الكود" maxlength="12" autocomplete="one-time-code" />
+          <button id="admin-submit" class="primary" type="submit">افتح</button>
+        </form>
+        <div id="admin-error" class="auth-error"></div>
+      </div>
+      <div id="admin-list" class="models hidden"></div>
+    </section>
+
+    <section class="card pad projects-card">
+      <div class="card-head">
+        <h2>المشاريع</h2>
+        <span class="tiny" id="projects-count">0</span>
+      </div>
+
+      <form id="new-project" class="newrow">
+        <input id="new-title" type="text" placeholder="اسم مشروع جديد…" dir="auto" />
+        <button class="primary" type="submit">أضف</button>
+      </form>
+      <div class="stages">
+        <button class="stage" data-stage="idea" type="button"><b id="st-idea">0</b><span>فكرة</span></button>
+        <button class="stage" data-stage="script" type="button"><b id="st-script">0</b><span>سكريبت</span></button>
+        <button class="stage" data-stage="rendered" type="button"><b id="st-rendered">0</b><span>اتعمل</span></button>
+        <button class="stage" data-stage="posted" type="button"><b id="st-posted">0</b><span>اتنشر</span></button>
+      </div>
+      <div id="videos-list" class="videos"></div>
+    </section>
+  </main>
+
+  <dialog id="video-dialog">
+    <div class="dialog-head">
+      <strong id="vd-title">فيديو</strong>
+      <button id="vd-close" class="ghost" type="button">إغلاق</button>
+    </div>
+    <div class="vd-body" id="vd-body"></div>
+    <div class="vd-foot">
+      <button id="vd-save" class="primary" type="button">حفظ</button>
+      <button id="vd-render" class="ghost" type="button">رندر</button>
+      <button id="vd-copy" class="ghost" type="button">انسخ السكريبت</button>
+    </div>
+  </dialog>
+
+  <script src="/config.js"></script>
+  <script src="/boot.js" type="module"></script>
+  <script src="/dashboard.js" type="module"></script>
+</body>
+</html>

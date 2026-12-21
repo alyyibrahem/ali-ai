@@ -1,0 +1,11 @@
+{
+  // The dashboard lives on its own Pages project, its own origin, its own URL.
+  // It talks to the same Worker API and the same KV as the chat site.
+  "name": "onion-dash",
+  "pages_build_output_dir": ".",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "WORKER_ORIGIN": "https://ali-ai.onion-app.workers.dev"
+  }
+}
