@@ -1,0 +1,19 @@
+{
+  // Cloudflare Workers free tier. Static UI comes from ./public, the API from ./src.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ali-ai",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  // Memory: create once with `npx wrangler kv namespace create MEMORY`
+  // and paste the id here. Without it the app still runs; memory just does not
+  // survive a restart (see src/memory.js).
+  "kv_namespaces": [
+    { "binding": "MEMORY", "id": "PLACEHOLDER_RUN_WRANGLER_KV_NAMESPACE_CREATE" }
+  ],
+  "observability": { "enabled": true }
+}

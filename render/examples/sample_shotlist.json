@@ -1,0 +1,70 @@
+{
+  "title": "sample-reel",
+  "size": [1080, 1920],
+  "fps": 30,
+  "theme": "funnel",
+  "grade": "warm-dark",
+  "audio": {
+    "silence": true
+  },
+  "shots": [
+    {
+      "duration": 3.4,
+      "source": { "type": "gradient" },
+      "transition": { "type": "fade", "duration": 0.35 },
+      "text": [
+        {
+          "value": "٩٠٪ من المحتوى اللي بتعمله محدش بيشوفه",
+          "style": "title",
+          "anim": "words",
+          "at": 0.25,
+          "word_interval": 0.22
+        }
+      ],
+      "captions": [
+        { "text": "ليه؟", "start": 2.4, "end": 3.4 }
+      ]
+    },
+    {
+      "duration": 3.0,
+      "source": { "type": "gradient", "colors": ["#0A0A0B", "#1A1206", "#2A1C07"] },
+      "transition": { "type": "fade", "duration": 0.35 },
+      "text": [
+        { "value": "المشكلة مش في المحتوى", "style": "sub", "anim": "pop", "at": 0.2 }
+      ]
+    },
+    {
+      "duration": 3.2,
+      "source": { "type": "gradient" },
+      "transition": { "type": "slideleft", "duration": 0.4 },
+      "text": [
+        {
+          "value": "المشكلة إنك بتتكلم عن نفسك",
+          "style": "title",
+          "anim": "rise",
+          "at": 0.2
+        }
+      ]
+    },
+    {
+      "duration": 3.2,
+      "source": { "type": "gradient", "colors": ["#0A0A0B", "#241505", "#3A2008"] },
+      "transition": { "type": "fade", "duration": 0.3 },
+      "text": [
+        { "value": "اتكلم عن المشكلة اللي عندهم", "style": "accent", "anim": "words", "at": 0.15 }
+      ],
+      "captions": [
+        { "text": "وبعدين اعرض الحل", "start": 2.0, "end": 3.2 }
+      ]
+    },
+    {
+      "duration": 2.6,
+      "source": { "type": "gradient" },
+      "transition": { "type": "circleopen", "duration": 0.4 },
+      "text": [
+        { "value": "متابعة", "style": "title", "anim": "pop", "at": 0.15, "y": 0.46 },
+        { "value": "فانل", "style": "label", "anim": "fade", "at": 0.6, "y": 0.56 }
+      ]
+    }
+  ]
+}

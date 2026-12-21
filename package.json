@@ -1,0 +1,15 @@
+{
+  "name": "ali-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ali's own AI chat app: free-tier models, his topic bank, script and caption tools, and a GitHub Actions render server.",
+  "scripts": {
+    "dev": "node dev/server.mjs",
+    "dev:worker": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

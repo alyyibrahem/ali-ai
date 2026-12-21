@@ -1,0 +1,63 @@
+{
+  "title": "sample-montage",
+  "_note": "Run ./bin/reel demo to render this with generated sample clips, or replace the paths with your own footage.",
+  "size": [
+    1080,
+    1920
+  ],
+  "fps": 30,
+  "theme": "funnel",
+  "grade": "cinematic",
+  "audio": {
+    "silence": true
+  },
+  "clips": [
+    {
+      "path": "clips/clip_a.mp4",
+      "start": 0.4,
+      "duration": 2.4,
+      "text": [
+        {
+          "value": "أول مشهد",
+          "style": "sub",
+          "anim": "pop",
+          "at": 0.1
+        }
+      ]
+    },
+    {
+      "path": "clips/clip_b.mp4",
+      "start": 0.0,
+      "duration": 2.0,
+      "transition": {
+        "type": "smoothleft",
+        "duration": 0.35
+      },
+      "text": [
+        {
+          "value": "بعدين ده",
+          "style": "sub",
+          "anim": "fade",
+          "at": 0.1
+        }
+      ]
+    },
+    {
+      "path": "clips/clip_a.mp4",
+      "start": 1.2,
+      "duration": 2.0,
+      "transition": {
+        "type": "fade",
+        "duration": 0.3
+      },
+      "text": [
+        {
+          "value": "ونقفل",
+          "style": "accent",
+          "anim": "pop",
+          "at": 0.1
+        }
+      ]
+    }
+  ]
+}
