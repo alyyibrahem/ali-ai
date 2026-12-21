@@ -22,7 +22,7 @@ import urllib.request
 
 ENGINE = os.environ.get("VOICE_ENGINE", "gemini").lower()
 GEMINI_MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
-GEMINI_VOICE = os.environ.get("GEMINI_TTS_VOICE", "Puck")
+GEMINI_VOICE = os.environ.get("GEMINI_TTS_VOICE", "Kore")
 LANG = os.environ.get("VOICE_LANG", "ar-EG")
 EDGE_VOICE = os.environ.get("VOICE", "ar-EG-ShakirNeural")
 PAD = 0.45  # a breath after each line
