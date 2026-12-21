@@ -52,14 +52,14 @@ jobs:
           python3 -m pip install --quiet --disable-pip-version-check pillow
           python3 render/stills.py out/shotlist.json out || echo "backgrounds skipped"
 
-      # Egyptian-Arabic voice-over: Gemini TTS, voice Kore (fixed), one line per shot.
+      # Egyptian-Arabic voice-over: Gemini TTS, voice Achird (fixed), one line per shot.
       # If it fails the shot list is untouched and the reel renders silent.
       - name: Voice over (Gemini TTS)
         if: ${{ inputs.voice != 'none' }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           VOICE_ENGINE: gemini
-          GEMINI_TTS_VOICE: Kore
+          GEMINI_TTS_VOICE: Achird
           VOICE_LANG: ar-EG
         run: |
           python3 render/voiceover.py out/shotlist.json out || echo "voice-over failed, rendering silent"

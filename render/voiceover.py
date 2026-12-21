@@ -3,7 +3,7 @@ shot list so each shot lasts as long as its line and the audio rides along as
 tracks the renderer mixes in.
 
 Runs inside the render job. Default voice is Gemini TTS (gemini-2.5-flash-preview-tts,
-voice Puck, ar-EG) on the Gemini key the app already uses, passed in as a job
+voice Achird, ar-EG) on the Gemini key the app already uses, passed in as a job
 secret. Edge TTS stays available with VOICE=edge but is not the default.
 
   python3 render/voiceover.py out/shotlist.json out
@@ -22,7 +22,7 @@ import urllib.request
 
 ENGINE = os.environ.get("VOICE_ENGINE", "gemini").lower()
 GEMINI_MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
-GEMINI_VOICE = os.environ.get("GEMINI_TTS_VOICE", "Kore")
+GEMINI_VOICE = os.environ.get("GEMINI_TTS_VOICE", "Achird")
 LANG = os.environ.get("VOICE_LANG", "ar-EG")
 EDGE_VOICE = os.environ.get("VOICE", "ar-EG-ShakirNeural")
 PAD = 0.45  # a breath after each line
