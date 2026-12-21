@@ -17,6 +17,10 @@ on:
       caption:
         description: 'Caption to save next to the video'
         required: false
+      voice:
+        description: 'Voice-over: none (default) or edge'
+        required: false
+        default: 'none'
 
 permissions:
   contents: read
@@ -39,7 +43,10 @@ jobs:
           printf '%s' "$SHOTLIST" > out/shotlist.json
           python3 -c "import json;d=json.load(open('out/shotlist.json'));print('shots:',len(d.get('shots',[])))"
 
-      - name: Voice over (edge-tts, Egyptian Arabic)
+      # Voice-over is OFF until the voice is chosen. The job only runs when the
+      # caller asks for it explicitly; until then videos render silent.
+      - name: Voice over (opt-in)
+        if: ${{ inputs.voice == 'edge' }}
         run: |
           python3 -m pip install --quiet --disable-pip-version-check edge-tts
           export PATH="$PATH:$HOME/.local/bin"
