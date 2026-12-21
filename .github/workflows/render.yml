@@ -49,6 +49,7 @@ jobs:
         env:
           TITLE: ${{ inputs.title }}
         run: |
+          chmod +x render/bin/reel
           safe=$(printf '%s' "$TITLE" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-40)
           [ -z "$safe" ] && safe=reel
           ./render/bin/reel render out/shotlist.json -o "out/${safe}.mp4" --preset veryfast
