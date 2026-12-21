@@ -43,6 +43,15 @@ jobs:
           printf '%s' "$SHOTLIST" > out/shotlist.json
           python3 -c "import json;d=json.load(open('out/shotlist.json'));print('shots:',len(d.get('shots',[])))"
 
+      # One generated background per shot (graphic by default, Hugging Face
+      # FLUX the moment HF_TOKEN exists). Failure leaves the gradient in place.
+      - name: Backgrounds
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check pillow
+          python3 render/stills.py out/shotlist.json out || echo "backgrounds skipped"
+
       # Egyptian-Arabic voice-over: Gemini TTS, voice Puck, one line per shot.
       # If it fails the shot list is untouched and the reel renders silent.
       - name: Voice over (Gemini TTS)
@@ -84,5 +93,6 @@ jobs:
             out/frames/*.jpg
             out/caption.txt
             out/voice.json
+            out/stills.json
           if-no-files-found: error
           retention-days: 14

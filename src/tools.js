@@ -73,7 +73,8 @@ export async function makeIdeas(env, count = 10, around = '') {
 export function toShotlist(script, opts = {}) {
   const shots = Array.isArray(script.shots) ? script.shots : [];
   const styles = ['title', 'sub', 'title', 'accent', 'sub'];
-  const anims = ['words', 'rise', 'words', 'pop', 'fade'];
+  // Staggered entrances: the title slides in, the rest rise and pop.
+  const anims = ['slide', 'rise', 'pop', 'slide', 'rise'];
   const palette = [
     undefined,
     ['#0A0A0B', '#1A1206', '#2A1C07'],
@@ -98,8 +99,10 @@ export function toShotlist(script, opts = {}) {
         value: text,
         style: styles[i % styles.length],
         anim: anims[i % anims.length],
-        at: 0.2,
-        word_interval: 0.2,
+        // the words land with the voice-over, not before it
+        at: 0.35,
+        from: i % 2 === 0 ? 'right' : 'left',
+        word_interval: 0.18,
       });
     }
     if (s.vo) shot.captions = [{ text: s.vo, start: 0.3, end: Math.max(1.2, dur - 0.2) }];

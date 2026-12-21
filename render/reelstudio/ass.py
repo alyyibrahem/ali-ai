@@ -12,7 +12,7 @@ transitions have been resolved) and emits one .ass file for the whole video.
 import os
 import re
 
-FONT_TITLE = "Noto Kufi Arabic"
+FONT_TITLE = "Cairo Black"
 FONT_BODY = "Noto Sans Arabic"
 
 # Font size per logical style at 1080x1920.
