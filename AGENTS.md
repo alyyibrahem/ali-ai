@@ -38,6 +38,19 @@ npm run dev
 - **اتأكد من الموديل مش من الذاكرة**: `GET /api/health` بيقولك إيه الشغال دلوقتي.
 - **الفيديو بيتشاف قبل ما يتسلّم**: `./render/bin/reel frames` وافتح الصورة، متعتمدش على إن الرندر نجح.
 
+## النشر
+
+- **الموقع (Pages، مشروع `onion`)**: المسار `/dl/...` فيه ملفات **مش في الريبو** (زي فيديو اللينك اللي بيتبعت للمتابعين)، لأن الريبو public. لو نشرت من `public/` على طول، المسار بيتمسح واللينك بيرجع 404. انسخ فولدر `dl` مع البيلد:
+
+```bash
+rm -rf /tmp/onionbuild && cp -a public /tmp/onionbuild
+mkdir -p /tmp/onionbuild/dl && cp -a /workspace/onion-assets/dl/. /tmp/onionbuild/dl/   # لو مش موجودة، نزّلها من اللينك الحي الأول
+./node_modules/.bin/wrangler pages deploy /tmp/onionbuild --project-name onion --branch main
+```
+
+- **الـAPI**: `wrangler deploy` من جذر الريبو (بينشر `src/` و`public/` مع بعض، ومش بيلمس مشروع Pages).
+- **الداشبورد**: مشروع Pages اسمه `onion-dash` من فولدر `dash`.
+
 ## الموديلات
 
 `src/router.js` بيختار provider حسب نوع الشغل: شات قصير → Groq الأول (أسرع)، سكريبت → Gemini الأول (أكتب)، وأي فشل → اللي بعده. موديل رجع 503 بيتخطى دقيقة، وموديل اتشال (404) بيتخطى ساعة. لو عايز تغيّر الترتيب، عدّل `TASKS` في `src/router.js` و`PREFERRED` في `src/providers.js`.
