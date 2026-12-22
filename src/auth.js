@@ -6,7 +6,7 @@ import { kvStore } from './store.js';
 
 const SESSION_TTL_S = 60 * 60 * 24 * 30; // 30 days
 const PBKDF2_ITERATIONS = 100000;
-const MIN_PASSWORD = 8;
+const MIN_PASSWORD = 6;
 
 const enc = new TextEncoder();
 

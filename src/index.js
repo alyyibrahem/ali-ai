@@ -586,8 +586,12 @@ export default {
         }
 
         if (path === '/api/admin/users') {
-          const adminUser = await adminSessionUser(env, request);
-          if (!adminUser) return json(env, { error: 'محتاج كود دخول.', code: 'admin_locked' }, 401);
+          // The owner of the install is the admin: their own signed-in session
+          // is enough. The one-time code stays for anyone else.
+          if (!user.owner) {
+            const adminUser = await adminSessionUser(env, request);
+            if (!adminUser) return json(env, { error: 'محتاج كود دخول.', code: 'admin_locked' }, 401);
+          }
           return json(env, { users: await listAccounts() });
         }
 

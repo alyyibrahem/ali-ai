@@ -343,9 +343,48 @@ if (adminForm) {
   document.getElementById('admin-request').addEventListener('click', requestCode);
 }
 
-function revealAdminCard(user) {
-  if (adminCard && user && user.owner) adminCard.classList.remove('hidden');
+// The owner's own session is the admin key: the accounts list opens straight
+// away for them, and the one-time code is only a fallback.
+let accountsLoaded = false;
+async function loadAccounts() {
+  if (accountsLoaded) return;
+  try {
+    const data = await api('/api/admin/users');
+    renderAccounts(data.users || []);
+    if (adminGate) adminGate.classList.add('hidden');
+    if (adminList) adminList.classList.remove('hidden');
+    accountsLoaded = true;
+  } catch (err) {
+    if (adminError) adminError.textContent = err.message;
+    if (adminGate) adminGate.classList.remove('hidden');
+  }
 }
+
+const HOME_NODES = ['projects-panel', 'projects-card'];
+function setView(view) {
+  const accounts = view === 'users';
+  for (const id of HOME_NODES) {
+    const node = document.getElementById(id);
+    if (node) node.classList.toggle('hidden', accounts);
+  }
+  if (adminCard) adminCard.classList.toggle('hidden', !accounts);
+  for (const b of document.querySelectorAll('#dash-seg .seg-btn')) {
+    b.classList.toggle('on', b.dataset.view === view);
+  }
+  if (accounts) loadAccounts();
+}
+
+function revealAdminCard(user) {
+  const owner = Boolean(user && user.owner);
+  const tab = document.getElementById('seg-users');
+  if (tab) tab.classList.toggle('hidden', !owner);
+  if (!owner && adminCard) adminCard.classList.add('hidden');
+}
+
+for (const b of document.querySelectorAll('#dash-seg .seg-btn')) {
+  b.addEventListener('click', () => setView(b.dataset.view || 'projects'));
+}
+
 window.addEventListener('onion:signed-in', (e) => revealAdminCard(e.detail));
 if (window.ONION_USER) revealAdminCard(window.ONION_USER);
 
