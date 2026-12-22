@@ -3,6 +3,7 @@
 // password is the only thing protecting an account and the UI says so.
 
 import { kvStore } from './store.js';
+import { verificationEnabled } from './verify.js';
 
 const SESSION_TTL_S = 60 * 60 * 24 * 30; // 30 days
 const PBKDF2_ITERATIONS = 100000;
@@ -99,6 +100,9 @@ export async function signup(env, email, password) {
     hash,
     owner,
     created: Date.now(),
+    // With verification switched on, a new account starts unverified and the
+    // owner of the install never waits for a code.
+    verified: !verificationEnabled(env) || owner,
   };
   user.last_sign_in = Date.now();
   await s.put(`user:${id}`, user);
@@ -121,6 +125,22 @@ export async function login(env, email, password) {
   const updated = { ...user, last_sign_in: Date.now() };
   await s.put(`user:${user.id}`, updated);
   return { user: updated };
+}
+
+export async function findByEmail(env, email) {
+  const s = kvStore(env);
+  const ref = await s.get(`email:${normaliseEmail(email)}`);
+  if (!ref) return null;
+  return (await s.get(`user:${ref.id}`)) || null;
+}
+
+export async function markVerified(env, userId) {
+  const s = kvStore(env);
+  const user = await s.get(`user:${userId}`);
+  if (!user) return null;
+  const updated = { ...user, verified: true, verified_at: Date.now() };
+  await s.put(`user:${userId}`, updated);
+  return updated;
 }
 
 export async function createSession(env, userId) {

@@ -20,12 +20,15 @@ import {
   addRender,
 } from './store.js';
 import { buildDashboard } from './dashboard.js';
+import { verificationEnabled, issueCode, confirmCode, needsVerification } from './verify.js';
 import { saveAttachment, transcribeAudio, imagesFor } from './attach.js';
 import { startVideo, videoStatus, videoFile, listVideos } from './video.js';
 import { startAuto, autoStatus, stepAuto, advanceAll } from './auto.js';
 import { triggerRender, recentRuns, renderConnected } from './render.js';
 import {
   signup,
+  findByEmail,
+  markVerified,
   login,
   createSession,
   destroySession,
@@ -437,13 +440,56 @@ export default {
           const body = await readBody(request);
           const res = await signup(env, body.email, body.password);
           if (res.error) return json(env, { error: res.error, code: res.code }, 400);
+          if (needsVerification(env, res.user)) {
+            // No session yet: the account exists, the code is on its way, and
+            // nothing opens until it is entered.
+            const sent = await issueCode(env, res.user);
+            return json(env, {
+              pending: true,
+              email: res.user.email,
+              sent: Boolean(sent.ok),
+              wait: sent.wait || null,
+              error: sent.ok ? undefined : sent.error,
+            });
+          }
           const token = await createSession(env, res.user.id);
           return json(env, { user: publicUser(res.user) }, 200, { 'set-cookie': sessionCookie(token) });
+        }
+        if (path === '/api/auth/verify' && request.method === 'POST') {
+          const body = await readBody(request);
+          const account = await findByEmail(env, body.email);
+          if (!account) return json(env, { error: 'مفيش حساب بالإيميل ده.', code: 'no_account' }, 404);
+          const done = await confirmCode(env, account, body.code);
+          if (done.error) return json(env, { error: done.error, code: done.code }, 400);
+          const fresh = await markVerified(env, account.id);
+          const token = await createSession(env, account.id);
+          return json(env, { user: publicUser(fresh) }, 200, { 'set-cookie': sessionCookie(token) });
+        }
+        if (path === '/api/auth/resend' && request.method === 'POST') {
+          const body = await readBody(request);
+          const account = await findByEmail(env, body.email);
+          if (!account) return json(env, { error: 'مفيش حساب بالإيميل ده.', code: 'no_account' }, 404);
+          if (!needsVerification(env, account)) {
+            return json(env, { error: 'الحساب ده مفعّل بالفعل. ادخل عادي.', code: 'already' }, 400);
+          }
+          const sent = await issueCode(env, account);
+          if (!sent.ok) return json(env, { error: sent.error, code: sent.code, wait: sent.wait || null }, 400);
+          return json(env, { sent: true, expires: sent.expires });
         }
         if (path === '/api/auth/login' && request.method === 'POST') {
           const body = await readBody(request);
           const res = await login(env, body.email, body.password);
           if (res.error) return json(env, { error: res.error, code: res.code }, 401);
+          if (needsVerification(env, res.user)) {
+            const sent = await issueCode(env, res.user);
+            return json(env, {
+              error: 'الحساب ده لسه مش مفعّل. بص على إيميلك وهتلاقي كود التفعيل.',
+              code: 'unverified',
+              pending: true,
+              email: res.user.email,
+              sent: Boolean(sent.ok),
+            }, 403);
+          }
           const token = await createSession(env, res.user.id);
           return json(env, { user: publicUser(res.user) }, 200, { 'set-cookie': sessionCookie(token) });
         }
@@ -469,6 +515,9 @@ export default {
           out.ok = Object.values(out.providers).some((p) => p.configured);
           out.render_connected = renderConnected(env);
           out.storage = env.MEMORY ? 'kv' : 'memory';
+          // The sign-in screen reads this: with activation on, it says a code
+          // is coming instead of promising an instant account.
+          out.verify_emails = verificationEnabled(env);
           return json(env, out);
         }
 

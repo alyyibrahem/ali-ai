@@ -39,9 +39,23 @@
         <button id="auth-submit" class="primary" type="submit">ادخل</button>
         <button id="auth-toggle" class="auth-signup" type="button">سجّل بالإيميل</button>
       </form>
-      <p class="auth-note">
-        مفيش تأكيد على الإيميل ومفيش رسالة تفعيل: تكتب إيميلك وباسورد ٦ حروف على الأقل وتدخل على طول. الباسورد هو الحاجة الوحيدة اللي بتحمي حسابك — خليه طويل ومتشاركوش.
+      <p class="auth-note" id="auth-note">
+        تكتب إيميلك وباسورد ٦ حروف على الأقل وتدخل على طول. الباسورد هو الحاجة الوحيدة اللي بتحمي حسابك — خليه طويل ومتشاركوش.
       </p>
+
+      <div id="verify-box" class="hidden">
+        <p class="auth-sub">مستني تفعيل — بص على إيميلك</p>
+        <p class="note" id="verify-note">بعتنالك كود ٦ أرقام على <b id="verify-email" dir="ltr"></b>. الكود صالح ٣٠ دقيقة.</p>
+        <form id="verify-form">
+          <label class="vfield">
+            <span>كود التفعيل</span>
+            <input id="verify-code" type="text" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required />
+          </label>
+          <div id="verify-error" class="auth-error hidden"></div>
+          <button id="verify-submit" class="primary" type="submit">فعّل الحساب</button>
+          <button id="verify-resend" class="auth-signup" type="button">ابعت الكود تاني</button>
+        </form>
+      </div>
     </div>
   </main>
 
