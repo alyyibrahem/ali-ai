@@ -2,7 +2,22 @@
 // Nothing here spends money: every provider listed has a free tier and the
 // app is meant to run on those quotas alone.
 
-import { callProvider, configured, keyFor, modelChain } from './providers.js';
+import { callProvider, configured, keyFor, modelChain, FREE_MODELS } from './providers.js';
+
+// Heavy asks (a full script, an analysis, a long pasted message) start on the
+// strong models; a short everyday message starts on the fast ones. Either way
+// the chain continues through every model and provider, so one dead model
+// never fails a reply.
+const HEAVY = /(اكتب|سكريبت|كابشن|مقال|خطة|تحليل|قارن|اشرح|لخص|برومبت|كود|برمجة|فيديو|مشروع)/;
+
+export function pickTier(task, messages) {
+  if (task === 'script' || task === 'ideas') return 'strong';
+  const list = Array.isArray(messages) ? messages : [];
+  const last = [...list].reverse().find((m) => m && m.role === 'user');
+  const text = String((last && last.content) || '');
+  if (text.length > 600 || HEAVY.test(text)) return 'strong';
+  return 'fast';
+}
 
 // Which provider to try first, per kind of work. Order is a judgement about
 // the free tiers: Groq answers fastest for short replies, Gemini is the
@@ -43,6 +58,7 @@ export async function run(task, env, opts, fetchImpl = fetch) {
     throw err;
   }
 
+  const tier = opts.tier || pickTier(task, opts.messages);
   const attempts = [];
   const quotaHit = new Set();
   const deadline = Date.now() + (opts.budget ?? cfg.budget ?? 45000);
@@ -50,7 +66,7 @@ export async function run(task, env, opts, fetchImpl = fetch) {
 
   for (const provider of chain) {
     if (Date.now() > deadline - 4000) break;
-    const models = (await modelChain(env, provider, fetchImpl)).slice(0, 5);
+    const models = (await modelChain(env, provider, fetchImpl, { tier })).slice(0, 6);
     let quotaInProvider = 0;
     for (const model of models) {
       const left = deadline - Date.now();
@@ -71,7 +87,7 @@ export async function run(task, env, opts, fetchImpl = fetch) {
           fetchImpl,
         );
         cooldown.delete(provider);
-        return { ...res, task, attempts };
+        return { ...res, task, tier, attempts };
       } catch (err) {
         attempts.push({ provider, model, error: String(err.message || err).slice(0, 160) });
         if (err.status === 429 || err.status === 402) {
@@ -101,7 +117,7 @@ export async function run(task, env, opts, fetchImpl = fetch) {
               },
               fetchImpl,
             );
-            return { ...res, task, attempts };
+            return { ...res, task, tier, attempts };
           } catch (err2) {
             attempts.push({ provider, model, error: 'retry: ' + String(err2.message || err2).slice(0, 120) });
           }

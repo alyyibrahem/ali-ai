@@ -198,12 +198,46 @@ function projectRow(p) {
   return wrap;
 }
 
+function renderFreeModels(list) {
+  const box = $('free-models-list');
+  if (!box) return;
+  box.innerHTML = '';
+  const stateText = { ok: 'شغال', quota: 'خلصت حصته', down: 'واقع', busy: 'مشغول دلوقتي', gone: 'مش موجود', untested: 'متجربش' };
+  const stateClass = { ok: 'ok', quota: 'warn', down: 'bad', busy: 'warn', gone: 'bad', untested: 'off' };
+  for (const m of list || []) {
+    const row = document.createElement('div');
+    row.className = 'model-row';
+    const dot = document.createElement('i');
+    dot.className = 'live ' + (stateClass[m.state] || 'off');
+    const name = document.createElement('span');
+    name.className = 'm-name';
+    name.textContent = m.label || m.id;
+    const detail = document.createElement('span');
+    detail.className = 'm-detail';
+    const bits = [m.provider];
+    if (m.ms) bits.push(`${m.ms}ms`);
+    if (m.tier === 'strong') bits.push('قوي');
+    detail.textContent = bits.join(' · ');
+    const tag = document.createElement('span');
+    tag.className = 'tag ' + (stateClass[m.state] || 'off');
+    tag.textContent = stateText[m.state] || m.state;
+    row.append(dot, name, detail, tag);
+    box.appendChild(row);
+  }
+  const note = $('free-models-note');
+  if (note) {
+    const live = (list || []).filter((m) => m.state === 'ok').length;
+    note.textContent = `${live} من ${(list || []).length} بيردوا دلوقتي`;
+  }
+}
+
 function apply(d) {
   dash = d;
   // The server says whether this account owns the install; don't depend on
   // window.ONION_USER being set before this module runs.
   revealAdminCard(d.owner ? { owner: true } : window.ONION_USER);
   renderModels(d.models);
+  renderFreeModels(d.free_models);
   renderSessions(d.sessions);
   renderRenders(d.renders);
   renderProjects(d.projects);
@@ -490,6 +524,13 @@ $('new-project').addEventListener('submit', (e) => {
   if (!title) return;
   input.value = '';
   createProject(title);
+});
+
+const freeBtn = $('free-probe-btn');
+if (freeBtn) freeBtn.addEventListener('click', async () => {
+  toast('بفحص كل الموديلات المجانية…');
+  await load({ probe: true });
+  toast('خلص الفحص');
 });
 
 $('probe-btn').addEventListener('click', async () => {
