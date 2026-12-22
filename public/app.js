@@ -674,9 +674,29 @@ function videoCard(parent, job) {
   const card = el('div', 'vcard');
   const head = el('div', 'vcard-head');
   const title = el('div', 'vcard-title', job.title || 'فيديو');
-  const state = el('div', 'vcard-state', 'بيترندر…');
+  const state = el('div', 'vcard-state', job.status === 'ready' ? 'جاهز' : 'بيترندر…');
   head.append(title, state);
   card.appendChild(head);
+
+  // A video restored from the server list arrives with its real status: draw
+  // the player straight away instead of showing "بيترندر" until a poll lands.
+  if (job.status === 'ready' && job.url) {
+    parent.appendChild(card);
+    const video = document.createElement('video');
+    video.className = 'vplayer';
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.src = API + job.url;
+    card.appendChild(video);
+    const dl = document.createElement('a');
+    dl.className = 'vdownload';
+    dl.href = API + job.url;
+    dl.download = `${(job.title || 'onion').replace(/[^\w\u0600-\u06FF-]+/g, '_')}.mp4`;
+    dl.textContent = 'نزّل الفيديو';
+    card.appendChild(dl);
+    return;
+  }
 
   const bar = el('div', 'vcard-bar');
   bar.appendChild(el('span', 'vcard-fill'));
@@ -759,7 +779,7 @@ async function restoreVideos() {
       shownVideos.add(v.id);
       if (hello && hello.parentNode) hello.remove();
       const node = addMessage('ai', v.status === 'ready' ? `الفيديو «${v.title}» جاهز.` : `لسه بجهّز «${v.title}».`);
-      videoCard(node, { id: v.id, title: v.title });
+      videoCard(node, { id: v.id, title: v.title, status: v.status, url: v.url });
     }
   } catch {}
 }
