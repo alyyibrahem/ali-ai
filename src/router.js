@@ -64,8 +64,12 @@ export async function run(task, env, opts, fetchImpl = fetch) {
   const deadline = Date.now() + (opts.budget ?? cfg.budget ?? 45000);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  for (const provider of chain) {
+  for (const [providerIndex, provider] of chain.entries()) {
     if (Date.now() > deadline - 4000) break;
+    // Each provider gets a fair slice of what is left, so one slow provider
+    // cannot eat the budget before the others are even tried.
+    const providersLeft = chain.length - providerIndex;
+    const slice = Math.max(6000, Math.floor((deadline - Date.now()) / providersLeft));
     const models = (await modelChain(env, provider, fetchImpl, { tier })).slice(0, 6);
     let quotaInProvider = 0;
     for (const model of models) {
@@ -82,7 +86,7 @@ export async function run(task, env, opts, fetchImpl = fetch) {
             json: opts.json,
             maxTokens: opts.maxTokens ?? cfg.maxTokens,
             temperature: opts.temperature ?? cfg.temperature,
-            timeout: Math.min(opts.timeout ?? cfg.timeout, left),
+            timeout: Math.min(opts.timeout ?? cfg.timeout, left, slice),
           },
           fetchImpl,
         );
