@@ -78,6 +78,15 @@ def speak_gemini(text, out_path):
             wait = (6, 18, 40)[attempt - 1]
             print("gemini tts %s, retry %d in %ds" % (error.code, attempt, wait))
             time.sleep(wait)
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            # A dropped or stalled connection costs that shot its line, so the
+            # request is simply made again.
+            attempt += 1
+            if attempt > 3:
+                raise
+            wait = (4, 12, 30)[attempt - 1]
+            print("gemini tts connection problem (%s), retry %d in %ds" % (str(error)[:60], attempt, wait))
+            time.sleep(wait)
     part = data["candidates"][0]["content"]["parts"][0]["inlineData"]
     raw = base64.b64decode(part["data"])
     pcm = out_path + ".pcm"
