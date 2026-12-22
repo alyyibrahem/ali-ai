@@ -49,7 +49,14 @@ function corsHeaders(env) {
 function json(env, data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', ...corsHeaders(env), ...extra },
+    // API answers are live state (probe results, run progress): a cached copy
+    // makes the dashboard show yesterday's model status.
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      ...corsHeaders(env),
+      ...extra,
+    },
   });
 }
 

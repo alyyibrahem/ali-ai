@@ -22,7 +22,9 @@ async function probeModels(env, uid, force = false) {
       continue;
     }
     const t0 = Date.now();
-    const models = (await modelChain(env, provider)).slice(0, 3);
+    // Probe the light models first: a big model that is out of daily quota
+    // would paint the whole provider red while its fast models answer fine.
+    const models = (await modelChain(env, provider, fetch, { tier: 'fast' })).slice(0, 3);
     let ok = null;
     let lastErr = null;
     for (const model of models) {
