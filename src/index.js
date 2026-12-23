@@ -236,7 +236,18 @@ async function handleChatStream(env, request, uid) {
         const send = (obj) => controller.enqueue(encoder0.encode(`data: ${JSON.stringify(obj)}\n\n`));
         send({ open: true, threadId, at: Date.now() });
         send({ thinking: true });
-        const job = await startVideo(env, uid, videoAsk.topic);
+        // The script is written by a free model, which takes anywhere from a
+        // few seconds to a minute and a half. Say that out loud before the wait
+        // starts, and keep the stream warm while it runs: a silent SSE stream
+        // reads as a dead chat on a phone and can be cut before the job starts.
+        send({ t: 'تمام، بجهّز الفيديو… بكتب السكريبت دلوقتي. الحتة دي بتاخد من نص دقيقة لدقيقة ونص، سيب الشات مفتوح.' });
+        const beat = setInterval(() => { try { send({ ping: true, at: Date.now() }); } catch {} }, 7000);
+        let job;
+        try {
+          job = await startVideo(env, uid, videoAsk.topic);
+        } finally {
+          clearInterval(beat);
+        }
         if (!job.ok) {
           send({ t: `مش قادر أبدأ الفيديو: ${job.message}` });
           send({ done: true, at: Date.now() });
@@ -274,6 +285,10 @@ async function handleChatStream(env, request, uid) {
       const t0 = Date.now();
       try {
         send({ open: true, threadId, at: t0 });
+        // Same reason as the video branch: a long silent wait for the first
+        // token looks like a hung chat. A ping every few seconds keeps the
+        // connection open and the client keeps waiting instead of giving up.
+        const beat = setInterval(() => { try { send({ ping: true, at: Date.now() }); } catch {} }, 7000);
         if (needsThinking) {
           send({ thinking: true });
           try {
@@ -322,6 +337,7 @@ async function handleChatStream(env, request, uid) {
       } catch (err) {
         send({ error: String(err.message || err), code: err.code || 'stream_error' });
       } finally {
+        clearInterval(beat);
         controller.close();
       }
     },
