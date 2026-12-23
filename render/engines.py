@@ -146,8 +146,9 @@ def build_remotion(project, outdir, width, height, fps, dest):
 
 def main(argv):
     if len(argv) < 4:
-        raise SystemExit('usage: engines.py <hf|remotion> <shotlist.json> <outdir>')
+        raise SystemExit('usage: engines.py <hyperframes|hf|remotion> <shotlist.json> <outdir>')
     engine, shotlist_path, outdir = argv[1], argv[2], argv[3]
+    engine = {'hyperframes': 'hf', 'hf': 'hf', 'remotion': 'remotion'}.get(engine, engine)
     project, width, height, fps = load(shotlist_path)
     if engine == 'hf':
         build_hf(project, outdir, width, height, fps, os.path.join(outdir, 'hf'))
