@@ -403,6 +403,7 @@ async function handleProjectAction(env, request, action, uid) {
       title: project.title,
       shotlist,
       caption: project.caption?.caption || '',
+      engine: body.engine,
     });
     if (!res.ok) return json(env, { error: res.message, code: res.code }, res.code === 'not_connected' ? 409 : 502);
     const render = { id: `r_${Date.now().toString(36)}`, project: id, title: project.title, status: 'queued', at: Date.now() };

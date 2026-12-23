@@ -3,6 +3,12 @@ name: render
 # The render "server". Public repo => unlimited free GitHub-hosted minutes.
 # Nothing personal is stored here: the shot list arrives as a workflow input,
 # the MP4 leaves as an artifact, and no key is needed to render.
+#
+# Three engines, one input format:
+#   ffmpeg       - reelstudio (Python + FFmpeg + libass), the original engine
+#   hyperframes  - the shot list compiled to an HTML composition, rendered by
+#                  HyperFrames (headless Chromium + FFmpeg)
+#   remotion     - the same shot list as React props, rendered by Remotion
 
 on:
   workflow_dispatch:
@@ -21,6 +27,10 @@ on:
         description: 'Voice-over: gemini (default) or none'
         required: false
         default: 'gemini'
+      engine:
+        description: 'Render engine: ffmpeg (default), hyperframes or remotion'
+        required: false
+        default: 'ffmpeg'
 
 permissions:
   contents: read
@@ -41,7 +51,7 @@ jobs:
         run: |
           mkdir -p out
           printf '%s' "$SHOTLIST" > out/shotlist.json
-          python3 -c "import json;d=json.load(open('out/shotlist.json'));print('shots:',len(d.get('shots',[])))"
+          python3 -c "import json;d=json.load(open('out/shotlist.json'));print('shots:',len(d.get('shots',[])),'fps:',d.get('fps',30))"
 
       # One generated background per shot (graphic by default, Hugging Face
       # FLUX the moment HF_TOKEN exists). Failure leaves the gradient in place.
@@ -64,15 +74,52 @@ jobs:
         run: |
           python3 render/voiceover.py out/shotlist.json out || echo "voice-over failed, rendering silent"
 
-      - name: Render
+      - name: Resolve the output name
         env:
           TITLE: ${{ inputs.title }}
         run: |
-          chmod +x render/bin/reel
           safe=$(printf '%s' "$TITLE" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-40)
           [ -z "$safe" ] && safe=reel
-          ./render/bin/reel render out/shotlist.json -o "out/${safe}.mp4" --preset veryfast
-          ./render/bin/reel probe "out/${safe}.mp4"
+          echo "SAFE=$safe" >> "$GITHUB_ENV"
+          echo "ENGINE=${{ inputs.engine }}" >> "$GITHUB_ENV"
+
+      # ---- engine: ffmpeg (the original path, unchanged) --------------------
+      - name: Render (ffmpeg)
+        if: ${{ inputs.engine == 'ffmpeg' || inputs.engine == '' }}
+        run: |
+          chmod +x render/bin/reel
+          ./render/bin/reel render out/shotlist.json -o "out/${SAFE}.mp4" --preset veryfast
+
+      # ---- engines: hyperframes / remotion ---------------------------------
+      - uses: actions/setup-node@v4
+        if: ${{ inputs.engine == 'hyperframes' || inputs.engine == 'remotion' }}
+        with:
+          node-version: '22'
+
+      - name: Build the engine project
+        if: ${{ inputs.engine == 'hyperframes' || inputs.engine == 'remotion' }}
+        run: python3 render/engines.py "$ENGINE" out/shotlist.json out
+
+      - name: Render (hyperframes)
+        if: ${{ inputs.engine == 'hyperframes' }}
+        run: |
+          fps=$(python3 -c "import json;print(int(json.load(open('out/shotlist.json')).get('fps') or 30))")
+          npx --yes hyperframes@0.10.63 render out/hf -o "out/${SAFE}.mp4" --fps "$fps" --workers 2
+
+      - name: Render (remotion)
+        if: ${{ inputs.engine == 'remotion' }}
+        run: |
+          npm ci --prefix render/remotion --no-audit --no-fund
+          cd render/remotion
+          npx remotion render src/index.ts Reel "../../out/${SAFE}.mp4" \
+            --props=../../out/remotion/props.json \
+            --public-dir=../../out/remotion/public \
+            --concurrency=2
+
+      - name: Probe the video
+        run: |
+          chmod +x render/bin/reel
+          ./render/bin/reel probe "out/${SAFE}.mp4"
 
       - name: Grab review frames
         run: |

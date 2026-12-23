@@ -114,3 +114,24 @@ mixing, encoding — runs free and offline.
   small cloud box; use `--preset ultrafast` while drafting.
 - If Arabic comes out as boxes, your ffmpeg has no libass. `./bin/reel doctor`
   says so.
+
+## Engines: ffmpeg, HyperFrames, Remotion
+
+The shot list JSON is the input for all three engines; the app only changes the
+`engine` value it sends. `render/engines.py` turns the same shot list into the
+engine's project (backgrounds from `stills.py`, the first line of on-screen
+text, the voice-over tracks from `voiceover.py`):
+
+```bash
+python3 render/engines.py hf       out/shotlist.json out   # out/hf/index.html
+python3 render/engines.py remotion out/shotlist.json out   # out/remotion/props.json + public/
+npx hyperframes render out/hf -o out/reel.mp4 --fps 30
+cd render/remotion && npx remotion render src/index.ts Reel ../../out/reel.mp4 \
+  --props=../../out/remotion/props.json --public-dir=../../out/remotion/public
+```
+
+Both engines render in the same GitHub Actions workflow (`.github/workflows/render.yml`,
+input `engine`), so nothing new is needed to run them: they are free on the
+public repo, exactly like the FFmpeg path. Arabic text comes from the fonts in
+`render/fonts`, copied next to each engine's assets, so a cloud runner has the
+same glyphs.

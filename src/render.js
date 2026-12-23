@@ -29,7 +29,14 @@ export function renderConnected(env) {
   return Boolean(env.GITHUB_TOKEN && env.GITHUB_REPO);
 }
 
-export async function triggerRender(env, { title, shotlist, caption }) {
+const ENGINES = ['ffmpeg', 'hyperframes', 'remotion'];
+
+export function normaliseEngine(value) {
+  const name = String(value || '').trim().toLowerCase();
+  return ENGINES.includes(name) ? name : 'ffmpeg';
+}
+
+export async function triggerRender(env, { title, shotlist, caption, engine }) {
   if (!renderConnected(env)) {
     return {
       ok: false,
@@ -43,6 +50,7 @@ export async function triggerRender(env, { title, shotlist, caption }) {
       title: String(title || 'reel').slice(0, 60),
       shotlist: JSON.stringify(shotlist),
       caption: String(caption || '').slice(0, 2000),
+      engine: normaliseEngine(engine),
     },
   };
   const r = await gh(env, `/actions/workflows/${WORKFLOW}/dispatches`, {

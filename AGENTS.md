@@ -57,6 +57,8 @@ mkdir -p /tmp/onionbuild/dl && cp -a /workspace/onion-assets/dl/. /tmp/onionbuil
 
 ## الرندر
 
+نفس الـshot list بيتقدر يترندر بموتورين تانيين في نفس الـworkflow (`engine: hyperframes` أو `engine: remotion`) — `python3 render/engines.py` بيجهّز المشروع، والتفاصيل في `render/README.md`.
+
 ```bash
 ./render/bin/reel render shotlist.json -o out/reel.mp4 --preset veryfast
 ./render/bin/reel probe out/reel.mp4
