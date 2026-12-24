@@ -18,6 +18,10 @@ export async function onRequest(context) {
   if (cookie) headers.cookie = cookie;
   // Images and voice notes arrive as raw bytes; forward them untouched, plus
   // the filename the browser sent.
+  // The Worker needs the origin the browser is really on: the session
+  // cookie and the OAuth redirect have to land on this site, not on the Worker.
+  const host = request.headers.get('host');
+  if (host) headers['x-onion-origin'] = `https://${host}`;
   const filename = request.headers.get('x-filename');
   if (filename) headers['x-filename'] = filename;
 

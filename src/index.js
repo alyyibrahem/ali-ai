@@ -438,6 +438,15 @@ async function handleProjectAction(env, request, action, uid) {
   return json(env, { error: 'action مش معروف' }, 400);
 }
 
+// The browser's real origin when a Pages proxy forwarded the request; anything
+// else is ignored so the sign-in redirect can never be pointed off-site.
+function publicOrigin(request, seen) {
+  if (seen && seen.origin) return seen.origin;
+  const claimed = request.headers.get('x-onion-origin') || '';
+  if (/^https:\/\/[a-z0-9.-]+\.pages\.dev$/.test(claimed)) return claimed;
+  return new URL(request.url).origin;
+}
+
 // --- routes ----------------------------------------------------------------
 
 export default {
@@ -460,7 +469,7 @@ export default {
           if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
             return json(env, { error: 'الدخول بجوجل مش متظبط على السيرفر لسه.', code: 'google_not_configured' }, 503);
           }
-          const origin = new URL(request.url).origin;
+          const origin = publicOrigin(request, null);
           const state = crypto.randomUUID().replace(/-/g, '');
           await kvStore(env).put(`oauth:${state}`, { origin, at: Date.now() }, { expirationTtl: 900 });
           const auth = new URL('https://accounts.google.com/o/oauth2/v2/auth');
@@ -477,7 +486,7 @@ export default {
           const code = url.searchParams.get('code') || '';
           const state = url.searchParams.get('state') || '';
           const seen = state ? await kvStore(env).get(`oauth:${state}`) : null;
-          const origin = (seen && seen.origin) || new URL(request.url).origin;
+          const origin = publicOrigin(request, seen);
           const back = (why) => new Response(null, {
             status: 302,
             headers: { location: `${origin}/?auth_error=${encodeURIComponent(why)}` },
