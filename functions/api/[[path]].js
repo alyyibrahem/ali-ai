@@ -22,7 +22,9 @@ export async function onRequest(context) {
   const filename = request.headers.get('x-filename');
   if (filename) headers['x-filename'] = filename;
 
-  const init = { method: request.method, headers };
+  // Sign-in redirects (Google OAuth) must reach the browser untouched:
+  // following them here would land Google's page on this origin.
+  const init = { method: request.method, headers, redirect: 'manual' };
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     const buf = await request.arrayBuffer();
     if (buf.byteLength) init.body = buf;
@@ -30,6 +32,8 @@ export async function onRequest(context) {
 
   const res = await fetch(target, init);
   const out = { 'content-type': res.headers.get('content-type') || 'application/json; charset=utf-8' };
+  const location = res.headers.get('location');
+  if (location) out.location = location;
   const setCookie = res.headers.get('set-cookie');
   if (setCookie) out['set-cookie'] = setCookie;
   // Streamed replies pass through unbuffered; everything else is buffered so

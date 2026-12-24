@@ -37,6 +37,8 @@ import {
   accountSummary,
   sessionCookie,
   clearCookie,
+  upsertGoogleUser,
+  profileFromIdToken,
 } from './auth.js';
 import { kvStore } from './store.js';
 import { createAdminCode, consumeAdminCode, createAdminSession, adminSessionUser, adminCookie } from './admin.js';
@@ -453,6 +455,64 @@ export default {
     try {
       if (path.startsWith('/api/')) {
         // ---- open: accounts ------------------------------------------------
+        // ---- Google sign-in: no domain, no mail service, no code ----------
+        if (path === '/api/auth/google/start') {
+          if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+            return json(env, { error: 'الدخول بجوجل مش متظبط على السيرفر لسه.', code: 'google_not_configured' }, 503);
+          }
+          const origin = new URL(request.url).origin;
+          const state = crypto.randomUUID().replace(/-/g, '');
+          await kvStore(env).put(`oauth:${state}`, { origin, at: Date.now() }, { expirationTtl: 900 });
+          const auth = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+          auth.searchParams.set('client_id', env.GOOGLE_CLIENT_ID);
+          auth.searchParams.set('redirect_uri', `${origin}/api/auth/google/callback`);
+          auth.searchParams.set('response_type', 'code');
+          auth.searchParams.set('scope', 'openid email profile');
+          auth.searchParams.set('state', state);
+          auth.searchParams.set('prompt', 'select_account');
+          return Response.redirect(auth.toString(), 302);
+        }
+
+        if (path === '/api/auth/google/callback') {
+          const code = url.searchParams.get('code') || '';
+          const state = url.searchParams.get('state') || '';
+          const seen = state ? await kvStore(env).get(`oauth:${state}`) : null;
+          const origin = (seen && seen.origin) || new URL(request.url).origin;
+          const back = (why) => new Response(null, {
+            status: 302,
+            headers: { location: `${origin}/?auth_error=${encodeURIComponent(why)}` },
+          });
+          if (!seen || !code) return back('state');
+          await kvStore(env).delete(`oauth:${state}`);
+          const form = new URLSearchParams({
+            code,
+            client_id: env.GOOGLE_CLIENT_ID,
+            client_secret: env.GOOGLE_CLIENT_SECRET,
+            redirect_uri: `${origin}/api/auth/google/callback`,
+            grant_type: 'authorization_code',
+          });
+          let token;
+          try {
+            const tr = await fetch('https://oauth2.googleapis.com/token', {
+              method: 'POST',
+              headers: { 'content-type': 'application/x-www-form-urlencoded' },
+              body: form.toString(),
+            });
+            if (!tr.ok) return back('token');
+            token = await tr.json();
+          } catch {
+            return back('token');
+          }
+          const profile = profileFromIdToken(token.id_token, env.GOOGLE_CLIENT_ID);
+          if (!profile) return back('profile');
+          const user = await upsertGoogleUser(env, profile);
+          const session = await createSession(env, user.id);
+          return new Response(null, {
+            status: 302,
+            headers: { location: `${origin}/`, 'set-cookie': sessionCookie(session) },
+          });
+        }
+
         if (path === '/api/auth/signup' && request.method === 'POST') {
           const body = await readBody(request);
           const res = await signup(env, body.email, body.password);

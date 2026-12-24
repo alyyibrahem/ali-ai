@@ -180,3 +180,73 @@ export function sessionCookie(token) {
 export function clearCookie() {
   return 'onion_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0';
 }
+
+// A Google sign-in lands here with a verified profile from Google's token
+// endpoint. The email is the identity: an existing account (including the
+// owner, who was created with a password) is the same person, so it is reused
+// and just marked as Google-linked. A new email gets a fresh account with no
+// password at all: the only way in is Google.
+export async function upsertGoogleUser(env, profile) {
+  const s = kvStore(env);
+  const clean = normaliseEmail(profile.email);
+  const ref = await s.get(`email:${clean}`);
+  if (ref) {
+    const existing = await s.get(`user:${ref.id}`);
+    if (existing) {
+      const updated = {
+        ...existing,
+        last_sign_in: Date.now(),
+        google: true,
+        verified: true,
+        name: profile.name || existing.name || '',
+        picture: profile.picture || existing.picture || '',
+      };
+      await s.put(`user:${existing.id}`, updated);
+      return updated;
+    }
+  }
+  const count = (await s.get('users:count')) || 0;
+  const owner = count === 0;
+  const id = owner ? 'ali' : `u_${randomToken(9)}`;
+  const user = {
+    id,
+    email: clean,
+    owner,
+    created: Date.now(),
+    last_sign_in: Date.now(),
+    verified: true,
+    google: true,
+    name: profile.name || '',
+    picture: profile.picture || '',
+    // No password: a Google-only account signs in through Google and nowhere else.
+    salt: randomB64(16),
+    hash: '',
+  };
+  await s.put(`user:${id}`, user);
+  await s.put(`email:${clean}`, { id });
+  const index = (await s.get('users:index')) || [];
+  if (!index.includes(id)) await s.put('users:index', [...index, id]);
+  await s.put('users:count', count + 1);
+  return user;
+}
+
+// The ID token comes straight from Google's token endpoint over TLS, so the
+// payload can be read without re-verifying the signature; the audience and
+// issuer are still checked against what this app expects.
+export function profileFromIdToken(idToken, clientId) {
+  const parts = String(idToken || '').split('.');
+  if (parts.length !== 3) return null;
+  let payload;
+  try {
+    const json = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'));
+    payload = JSON.parse(decodeURIComponent(escape(json)));
+  } catch {
+    return null;
+  }
+  if (payload.aud !== clientId) return null;
+  if (payload.iss !== 'https://accounts.google.com' && payload.iss !== 'accounts.google.com') return null;
+  if (!payload.email) return null;
+  if (payload.email_verified === false) return null;
+  if (payload.exp && payload.exp * 1000 < Date.now()) return null;
+  return { email: payload.email, name: payload.name || '', picture: payload.picture || '' };
+}
