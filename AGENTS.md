@@ -49,7 +49,9 @@ mkdir -p /tmp/onionbuild/dl && cp -a /workspace/onion-assets/dl/. /tmp/onionbuil
 ```
 
 - **الـAPI**: `wrangler deploy` من جذر الريبو (بينشر `src/` و`public/` مع بعض، ومش بيلمس مشروع Pages).
-- **الداشبورد**: مشروع Pages اسمه `onion-dash` من فولدر `dash`.
+- **الداشبورد**: مشروع Pages اسمه `onion-dash-v2` من فولدر `dash`.
+  (المشروع القديم `onion-dash` بقى صفحة تحويل بس — الـFunctions بتاعته في بيئة الإنتاج بترجع 530/1016
+  مهما اتعمل نشر، فمافيش داعي تنشر عليه تاني. اللي بيشتغل هو `onion-dash-v2`.)
 
 ## الموديلات
 
